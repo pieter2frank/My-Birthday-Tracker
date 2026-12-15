@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4 (build 124) – december 2026
+
+- Versienummer opgehoogd voor nieuwe testbuild; inhoud gelijk aan 1.2.3.
+
 ## 1.2.3 (build 123) – december 2026
 
 **iPhone**

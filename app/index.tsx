@@ -12,7 +12,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -28,7 +28,7 @@ import {
   View,
   useColorScheme
 } from 'react-native';
-import Purchases from 'react-native-purchases';
+import Purchases, { type CustomerInfo } from 'react-native-purchases';
 import RevenueCatUI, { PAYWALL_RESULT } from 'react-native-purchases-ui';
 
 import {
@@ -40,12 +40,12 @@ import {
 
 // locale imports
 import { DatePickerField, PersonRow, Pill, TimePickerButton } from './components';
-import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_SETTINGS, RC_API_KEY, appVersion } from './constants';
+import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_PRO_CACHE, K_SETTINGS, RC_API_KEY, appVersion } from './constants';
 import { useDebouncedEffect } from './hooks';
 import { STR, WEEKDAY_ABBR, t } from './i18n';
 import { getJSON, getJSONAsync, setJSON } from './storage';
 import { THEME, createStyles, type ThemeColors } from './theme';
-import type { Locale, Person, RcOfferings, Settings } from './types';
+import type { Locale, Person, Settings } from './types';
 import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } from './utils';
 // ------------------------------------
 
@@ -79,53 +79,22 @@ export default function Index() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
 
-  const [isPro, setIsPro] = useState(false);
-  const [offerings, setOfferings] = useState<RcOfferings | null>(null);
-  //const [paywallOpen, setPaywallOpen] = useState(false);
+  // Pro status. Start from the last known value (cached locally) so a paying user
+  // keeps Pro when RevenueCat can't be reached (offline, slow network, store hiccup).
+  // RevenueCat remains the source of truth: every CustomerInfo we receive overwrites it.
+  const [isPro, setIsProState] = useState<boolean>(() => getJSON<boolean>(K_PRO_CACHE) === true);
+  const [rcUserId, setRcUserId] = useState<string>('');
+  const rcConfigured = useRef(false);
+
+  const applyCustomerInfo = useCallback((info: CustomerInfo) => {
+    const active = !!info.entitlements?.active?.[ENTITLEMENT_ID];
+    setIsProState(active);
+    setJSON(K_PRO_CACHE, active);
+    return active;
+  }, []);
 
   // Force refresh at local midnight so "Today" / "This week" roll over automatically
   const [, forceTick] = React.useState(0);
-
-  // ============== function for testing pro paywall
-  async function switchToFreeForTesting() {
-    try {
-      // try to log out first
-      await Purchases.logOut();
-    } catch (e: any) {
-      // if the error is not about anonymous user, ignore
-      if (!String(e?.message || e).includes('current user is anonymous')) {
-        /* no-op */
-      }
-    }
-
-    try {
-      // Log in with a unique test ID to get a fresh free user
-      const testId = `test_free_${Date.now()}`;
-      const { customerInfo } = await Purchases.logIn(testId);
-
-      const active = !!customerInfo.entitlements?.active?.[ENTITLEMENT_ID];
-      setIsPro(active);
-
-      if (active) {
-        Alert.alert(
-          t(L, 'testStillProTitle'),
-          t(L, 'testStillProBody')
-        );
-      } else {
-        Alert.alert(
-          t(L, 'testProDisabledTitle'),
-          t(L, 'testProDisabledBody')
-        );
-        openPaywall();
-      }
-    } catch (e: any) {
-      Alert.alert(
-        t(L, 'couldNotSwitchTitle'),
-        String(e?.message ?? e)
-      );
-    }
-  }
-
 
   React.useEffect(() => {
     const now = new Date();
@@ -169,36 +138,47 @@ export default function Index() {
     })();
   }, []);
 
-  // Init useEffect RevenueCat 
+  // Init RevenueCat
+  // NB: previously getOfferings() was called BEFORE getCustomerInfo() inside one try/catch.
+  // When offerings failed (store products unavailable, network, configuration) the code
+  // never reached getCustomerInfo(), so paying users were shown as free. Each step now
+  // has its own try/catch and the entitlement check comes first.
   useEffect(() => {
+    try {
+      if (!rcConfigured.current) {
+        Purchases.configure({ apiKey: RC_API_KEY });
+        rcConfigured.current = true;
+      }
+    } catch {
+      return;
+    }
+
+    // Listener for changes in customer info (purchase, restore, renewal, refund).
+    // NB: the old listener also rescheduled notifications using the *initial* (empty)
+    // people/settings captured in this closure, which wiped all scheduled reminders.
+    // Notifications do not depend on Pro, so the listener only updates the Pro status.
+    const listener = (info: CustomerInfo) => { applyCustomerInfo(info); };
+    Purchases.addCustomerInfoUpdateListener(listener);
+
     (async () => {
       try {
-        // Configure RevenueCat
-        await Purchases.configure({ apiKey: RC_API_KEY });
+        applyCustomerInfo(await Purchases.getCustomerInfo());
+      } catch { /* keep cached value */ }
 
-        // Get offerings + current entitlement status
-        const offs = await Purchases.getOfferings();
-        setOfferings(offs);
+      try {
+        setRcUserId(await Purchases.getAppUserID());
+      } catch { /* no-op */ }
 
-        const info = await Purchases.getCustomerInfo();
-        const active = !!info.entitlements?.active?.[ENTITLEMENT_ID];
-        setIsPro(active);
-
-        // Listener for changes in customer info (e.g., after purchase)
-        Purchases.addCustomerInfoUpdateListener(async (updatedInfo) => {
-          const activeNow = !!updatedInfo.entitlements?.active?.[ENTITLEMENT_ID];
-          setIsPro(activeNow);
-          try { await rescheduleAllNotifications(settings, people, L); } catch {}
-        });
-      } catch (e) {
-        /* no-op */
-      }
+      try {
+        // preload offerings so the paywall opens quickly; failure here must NOT affect Pro status
+        await Purchases.getOfferings();
+      } catch { /* paywall will show its own error */ }
     })();
 
     return () => {
-      // nothing to cleanup
+      Purchases.removeCustomerInfoUpdateListener(listener);
     };
-  }, []);
+  }, [applyCustomerInfo]);
 
 
   // Persist
@@ -343,40 +323,56 @@ export default function Index() {
 
   // Paywall / purchase functions
   async function openPaywall() {
+    // iOS can't present the native RevenueCat paywall on top of one of our RN <Modal>s
+    // (nothing happens or it shows behind). Close our modals first and wait for the
+    // dismiss animation before presenting.
+    if (infoOpen || settingsOpen) {
+      setInfoOpen(false);
+      setSettingsOpen(false);
+      await new Promise(r => setTimeout(r, Platform.OS === 'ios' ? 500 : 50));
+    }
+
     try {
-      const result = await RevenueCatUI.presentPaywall({
+      // presentPaywallIfNeeded: if RevenueCat already sees the 'pro' entitlement the
+      // paywall is skipped (NOT_PRESENTED) and we simply refresh the local status.
+      const result = await RevenueCatUI.presentPaywallIfNeeded({
         requiredEntitlementIdentifier: ENTITLEMENT_ID,
       });
-      
+
       if (result === PAYWALL_RESULT.PURCHASED) {
-        // successful purchase
-        const info = await Purchases.getCustomerInfo();
-        setIsPro(!!info.entitlements?.active?.[ENTITLEMENT_ID]);
+        applyCustomerInfo(await Purchases.getCustomerInfo());
         Alert.alert(t(L, 'purchaseSuccess'));
-
       } else if (result === PAYWALL_RESULT.RESTORED) {
-        // successful restore
-        const info = await Purchases.getCustomerInfo();
-        const active = !!info.entitlements?.active?.[ENTITLEMENT_ID];
-        setIsPro(active);
-        Alert.alert(active ? t(L, 'purchaseRestored') : t(L, 'purchaseCancelled'));
-        
+        const active = applyCustomerInfo(await Purchases.getCustomerInfo());
+        Alert.alert(active ? t(L, 'purchaseRestored') : t(L, 'restoreNothingFound'));
+      } else if (result === PAYWALL_RESULT.NOT_PRESENTED) {
+        const active = applyCustomerInfo(await Purchases.getCustomerInfo());
+        if (active) Alert.alert(t(L, 'proActive'));
       } else if (result === PAYWALL_RESULT.ERROR) {
-        // error occurred
         Alert.alert(t(L, 'purchaseErrorTitle'), t(L, 'purchaseDialogFailed'));
-      
       }
-
-      // reschedule notifications if purchased or restored
-      if (
-        result === PAYWALL_RESULT.PURCHASED ||
-        (result === PAYWALL_RESULT.RESTORED && isPro)
-      ) {
-        try { await rescheduleAllNotifications(settings, people, L); } catch {}
-      }
-
     } catch (e) {
       Alert.alert(t(L, 'purchaseErrorTitle'), t(L, 'purchaseDialogFailed'));
+    }
+  }
+
+  // "Restore purchases" – required by Apple (guideline 3.1.1) and the recovery path
+  // for users who reinstalled, switched phones, or lost Pro for another reason.
+  const [restoring, setRestoring] = useState(false);
+  async function restorePurchases() {
+    if (restoring) return;
+    setRestoring(true);
+    try {
+      const info = await Purchases.restorePurchases();
+      const active = applyCustomerInfo(info);
+      Alert.alert(
+        t(L, 'restorePurchases'),
+        active ? t(L, 'purchaseRestored') : t(L, 'restoreNothingFound')
+      );
+    } catch (e: any) {
+      Alert.alert(t(L, 'purchaseErrorTitle'), String(e?.message ?? e));
+    } finally {
+      setRestoring(false);
     }
   }
 
@@ -520,7 +516,7 @@ export default function Index() {
 
       {/* Titel */}
       <View style={styles.topBar}>
-        <View className="titleRow" style={styles.titleRow}>
+        <View style={styles.titleRow}>
           <Image source={require('../assets/images/icon-birthday.png')} style={styles.titleIcon} resizeMode="contain" />
           <Text style={styles.h1}>{t(L, 'title')}</Text>
         </View>
@@ -533,7 +529,6 @@ export default function Index() {
           renderItem={renderItem}
           keyExtractor={(it) => it.key}
           getItemType={getItemType}
-          estimatedItemSize={84}
           contentContainerStyle={{ paddingBottom: 120 }}
           ListHeaderComponent={
             <View style={styles.filterBar}>
@@ -605,7 +600,7 @@ export default function Index() {
 
       {/* Bottombar buttons */}
       <View style={styles.bottomBar}>
-        <View className="bottomActions" style={styles.bottomActions}>
+        <View style={styles.bottomActions}>
           <TouchableOpacity style={[styles.bottomBtn, styles.bottomBtnAccent]} onPress={startAdd}>
             <Ionicons name="person-add" size={22} color={effectiveTheme === 'light' ? 'white' : 'white'} />
           </TouchableOpacity>
@@ -672,6 +667,7 @@ export default function Index() {
               styles={styles}
               C={C}
               themeVariant={effectiveTheme}
+              L={L}
             />
 
             <View style={[styles.settingRow, { marginTop: 12 }]}>
@@ -748,7 +744,8 @@ export default function Index() {
               <TimePickerButton hour={settings.weeklySummaryHour} minute={settings.weeklySummaryMinute} onChange={(h, m) => setSettings(s => ({ ...s, weeklySummaryHour: h, weeklySummaryMinute: m }))} 
                 styles={styles}
                 C={C}
-                themeVariant={effectiveTheme}             
+                themeVariant={effectiveTheme}
+                L={L}
               />
             </View>
 
@@ -757,7 +754,8 @@ export default function Index() {
               <TimePickerButton hour={settings.sameDayHour} minute={settings.sameDayMinute} onChange={(h, m) => setSettings(s => ({ ...s, sameDayHour: h, sameDayMinute: m }))} 
                 styles={styles}
                 C={C}   
-                themeVariant={effectiveTheme}            
+                themeVariant={effectiveTheme}
+                L={L}
               />
             </View>
 
@@ -806,7 +804,15 @@ export default function Index() {
             <Pressable onPress={() => Linking.openURL(STR[L].websiteUrl)}>
               <Text style={{ color: C.link, marginBottom: 8 }}>{t(L, 'website')}: {STR[L].websiteUrl}</Text>
             </Pressable>
-            <Text style={{ color: C.link, marginBottom: 16 }}>{t(L, 'version')}: {appVersion}</Text>
+            <Text style={{ color: C.link, marginBottom: 8 }}>{t(L, 'version')}: {appVersion}</Text>
+            <Text style={{ color: C.text, marginBottom: 8, fontWeight: '700' }}>
+              {isPro ? t(L, 'proActive') : t(L, 'freeVersion')}
+            </Text>
+            {!!rcUserId && (
+              <Text selectable style={{ color: C.textMuted, fontSize: 11, marginBottom: 8 }}>
+                {t(L, 'customerId')}: {rcUserId}
+              </Text>
+            )}
             {!isPro && (
               <Text style={{ color: C.text, marginBottom: 8 }}>
                 {t(L, 'infoLimitBlurb', { limit: FREE_LIMIT })}
@@ -834,6 +840,16 @@ export default function Index() {
                 <Text style={styles.bottomBtnText}>{t(L, 'close')}</Text>
               </TouchableOpacity>
             </View>
+
+            {/* row 2: Restore purchases (always visible – Apple requirement) */}
+            <TouchableOpacity
+              style={[styles.bottomBtn, { marginTop: 8, opacity: restoring ? 0.5 : 1 }]}
+              onPress={restorePurchases}
+              disabled={restoring}
+              accessibilityRole="button"
+            >
+              <Text style={styles.bottomBtnText}>{t(L, 'restorePurchases')}</Text>
+            </TouchableOpacity>
 
           </View>
         </BlurView>

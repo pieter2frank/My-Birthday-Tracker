@@ -123,7 +123,9 @@ function buildWeeklyBody(startDate: Date, people: Person[], L: Locale): string |
   const byDay: Record<string, Person[]> = {};
   for (const p of people) {
     const { m, d } = parseYmd(p.dateISO);
-    const day = new Date(startDate.getFullYear(), (m ?? 1) - 1, d ?? 1, 0, 0, 0, 0); // middernacht
+    let day = new Date(startDate.getFullYear(), (m ?? 1) - 1, d ?? 1, 0, 0, 0, 0); // middernacht
+    // week over de jaarwisseling: januari-datum hoort bij het volgende jaar
+    if (day < startDate) day = new Date(startDate.getFullYear() + 1, (m ?? 1) - 1, d ?? 1, 0, 0, 0, 0);
     const key = keyOfLocalDay(day); // ✅ lokale key
     (byDay[key] ??= []).push(p);
   }
@@ -176,7 +178,7 @@ async function scheduleSafe(req: Notifications.NotificationRequestInput) {
     undefined;
 
   // trigger normalization
-  let normalizedTrigger: Notifications.SchedulableNotificationTriggerInput | Date | number = orig;
+  let normalizedTrigger: Notifications.SchedulableNotificationTriggerInput = orig;
   if (Platform.OS === 'android') {
     if (typeof millis === 'number' && Number.isFinite(millis)) {
       const origObj = (orig && typeof orig === 'object') ? orig as any : {};
@@ -195,7 +197,16 @@ async function scheduleSafe(req: Notifications.NotificationRequestInput) {
       return null;
     }
   } else {
-    normalizedTrigger = (typeof millis === 'number' ? new Date(millis) : orig);
+    // iOS: use the explicit { type: DATE } trigger. Passing a bare Date is deprecated
+    // in expo-notifications (logs a warning and may be removed in a future SDK).
+    if (typeof millis === 'number' && Number.isFinite(millis)) {
+      normalizedTrigger = {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: Math.floor(millis),
+      } as Notifications.DateTriggerInput;
+    } else {
+      normalizedTrigger = orig;
+    }
   }
 
   // clean content (remove channelId from content)
@@ -260,7 +271,10 @@ async function scheduleDaily(settings: Settings, people: Person[], L: Locale) {
             date: at.getTime(),
             channelId: 'daily-reminders',
           } as Notifications.DateTriggerInput)
-        : at,
+        : ({
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: at.getTime(),
+          } as Notifications.DateTriggerInput),
     });
 
     if (!id) {
@@ -343,16 +357,13 @@ async function scheduleWeekly(settings: Settings, people: Person[], L: Locale) {
 
     const weekEvents = people.filter((p) => {
       const { m, d } = parseYmd(p.dateISO);
-      const dayLocalMidnight = new Date(
-        when.getFullYear(),
-        (m ?? 1) - 1,
-        d ?? 1,
-        0,
-        0,
-        0,
-        0
-      );
-      return dayLocalMidnight >= weekStart && dayLocalMidnight < weekEnd;
+      // Check this year AND next year: a week that starts late December runs into
+      // January (e.g. 28 Dec – 3 Jan). Only checking when.getFullYear() missed
+      // the January birthdays in that week.
+      return [when.getFullYear(), when.getFullYear() + 1].some((yr) => {
+        const dayLocalMidnight = new Date(yr, (m ?? 1) - 1, d ?? 1, 0, 0, 0, 0);
+        return dayLocalMidnight >= weekStart && dayLocalMidnight < weekEnd;
+      });
     });
 
     if (weekEvents.length === 0) continue;
@@ -374,7 +385,10 @@ async function scheduleWeekly(settings: Settings, people: Person[], L: Locale) {
               date: when,
               channelId: 'weekly-summary',
             } as Notifications.DateTriggerInput)
-          : when,
+          : ({
+              type: Notifications.SchedulableTriggerInputTypes.DATE,
+              date: when,
+            } as Notifications.DateTriggerInput),
     });
 
     if (!id) {

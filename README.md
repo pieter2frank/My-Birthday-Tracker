@@ -1,50 +1,27 @@
-# Welcome to your Expo app 👋
+# My Birthday Tracker
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Expo / React Native app (iOS + Android) die verjaardagen, jubilea en andere speciale dagen bijhoudt,
+met lokale meldingen, CSV-backup en een Pro-versie via RevenueCat. Website: https://mybirthdaytracker.app
 
-## Get started
+## Snel starten (Windows)
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```powershell
+npm ci
+npx expo start -c
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Documentatie
 
-## Learn more
+| Document | Inhoud |
+|---|---|
+| [docs/BUILD-EN-RELEASE.md](docs/BUILD-EN-RELEASE.md) | Cache wissen, starten, versienummers, Android- en iOS-release, checklist |
+| [docs/PRO-EN-AANKOPEN.md](docs/PRO-EN-AANKOPEN.md) | Hoe Pro werkt, RevenueCat-config, klant helpen die Pro kwijt is |
+| [docs/ARCHITECTUUR.md](docs/ARCHITECTUUR.md) | Opbouw van de code, datamodel, meldingen |
+| [docs/SCREENING-2026-12.md](docs/SCREENING-2026-12.md) | Verbeterpunten met prioriteit |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Wat er per versie veranderde |
 
-To learn more about developing your project with Expo, look at the following resources:
+## Belangrijkste identifiers
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- iOS bundle ID: `app.mybirthdaytracker`
+- Android package: `com.pieter2frank.birthdayreminder`
+- Expo: account `fascination`, project `birthday-reminder`

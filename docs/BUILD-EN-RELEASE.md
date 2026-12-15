@@ -1,0 +1,140 @@
+# Ontwikkelen, builden en releasen
+
+Alle commando's zijn voor **Windows** (PowerShell, tenzij "cmd" staat) en draai je in de
+projectmap. Benodigd: Node 20 of 22 LTS, `npm i -g eas-cli` (≥ 16.17.4) en `eas login`.
+
+## 1. Cache wissen / schone installatie
+
+PowerShell:
+
+```powershell
+Remove-Item -Recurse -Force .expo, node_modules -ErrorAction SilentlyContinue
+npm ci
+```
+
+`npm ci` installeert exact wat in `package-lock.json` staat (aanrader). Alleen als de lockfile
+zelf kapot is, verwijder je hem en draai je `npm install` (dat maakt een nieuwe lockfile – commit
+die dan):
+
+```powershell
+Remove-Item -Force package-lock.json
+npm install
+```
+
+cmd-variant: `rmdir /s /q node_modules` en `del /f package-lock.json`.
+Alles in één keer (incl. Metro-cache en npm-cache): dubbelklik `cleaninstall.bat`.
+
+> `.expo-shared` bestaat sinds SDK 48 niet meer; die hoef je niet te wissen.
+
+## 2. Lokaal starten
+
+```powershell
+npx expo start -c            # -c = Metro-cache leeg
+npx expo start -c --tunnel   # als je telefoon niet in hetzelfde netwerk zit / QR niet werkt
+```
+
+De app gebruikt native modules (RevenueCat, MMKV). In **Expo Go** werken die niet volledig;
+gebruik een development build:
+
+```powershell
+eas build -p android --profile development   # eenmalig, installeer de APK
+eas build -p ios --profile development       # eenmalig; iPhone moet geregistreerd zijn (eas device:create)
+npx expo start --dev-client
+```
+
+Controle op verouderde/conflicterende packages: `npx expo install --check` en `npx expo-doctor`.
+
+## 3. Build-profielen (`eas.json`)
+
+| Profiel | Android | iOS | Gebruik |
+|---|---|---|---|
+| `development` | APK (dev client) | dev client, intern | Debuggen met native modules |
+| `preview` | **AAB** | store-build | Android: interne testtrack in Play. iOS: TestFlight |
+| `preview-apk` | **APK** | intern (ad hoc) | APK direct op een toestel zetten / delen |
+| `production` | AAB | store-build | Release in Play Store en App Store |
+| `internal` | = `preview-apk` | | oude naam, blijft werken |
+| `play-internal` | = `preview` | | oude naam, blijft werken |
+
+Submit-profielen: `preview` → Play-track **internal**; `production` → Play-track **production**.
+Voor iOS gaat elke `eas submit` naar **TestFlight**; publiceren doe je in App Store Connect.
+
+## 4. Versienummers ophogen (bij ELKE store-upload)
+
+`eas.json` gebruikt `"appVersionSource": "local"`: de nummers in **`app.json`** zijn leidend.
+Afspraak: buildnummer = versie zonder punten.
+
+| Veld in `app.json` | Wat | Voorbeeld volgende release |
+|---|---|---|
+| `expo.version` | Zichtbare versie | `1.2.3` → `1.2.4` |
+| `expo.ios.buildNumber` | iOS build (tekst!) | `"123"` → `"124"` |
+| `expo.android.versionCode` | Android build (getal) | `123` → `124` |
+
+Zet ook `version` in `package.json` gelijk (alleen administratief).
+Moet je dezelfde versie opnieuw uploaden (bv. na een afgekeurde build)? Verhoog dan alleen
+`buildNumber`/`versionCode` (bv. 1231). De stores weigeren een build met een nummer dat al
+eens geüpload is – controleer bij twijfel het laatste nummer in Play Console (*App bundle
+explorer*) en App Store Connect (*TestFlight*).
+
+## 5. Android release
+
+Testen via de interne testtrack:
+
+```powershell
+eas build -p android --profile preview
+eas submit -p android --profile preview --latest
+```
+
+Losse APK om te sideloaden (niet voor de Play Store):
+
+```powershell
+eas build -p android --profile preview-apk
+```
+
+Productie:
+
+```powershell
+eas build -p android --profile production
+eas submit -p android --profile production --latest
+```
+
+Daarna in Play Console → *Productie* de release controleren, release-notes invullen en uitrollen
+(eventueel gefaseerd). Een bestaande interne release kun je ook *promoveren* naar productie in
+plaats van opnieuw te bouwen.
+
+## 6. iOS release
+
+Eenmalig: Apple Developer-account gekoppeld (`eas build` vraagt ernaar), app bestaat in
+App Store Connect met bundle ID `app.mybirthdaytracker`.
+
+```powershell
+eas build -p ios --profile production
+eas submit -p ios --latest
+```
+
+- De eerste `eas submit` vraagt om je Apple ID of een App Store Connect API-key en de app;
+  EAS onthoudt dat daarna.
+- Na ±10–30 min staat de build in App Store Connect → **TestFlight**. Exportcompliance wordt
+  automatisch beantwoord (`ITSAppUsesNonExemptEncryption: false` in `app.json`).
+- Test via TestFlight op je iPhone (interne testers: direct, zonder review).
+- App Store Connect → *App Store* → **+ Version** (`1.2.3`) → "Wat is er nieuw" invullen →
+  build kiezen → **Submit for Review**.
+- Vereiste 2026: builds moeten met Xcode 26 / iOS 26 SDK gemaakt zijn. EAS gebruikt voor SDK 54
+  standaard een Xcode 26-image; mocht de upload toch geweigerd worden, zet in `eas.json` bij het
+  profiel `"ios": { "image": "latest" }`.
+
+## 7. Release-checklist
+
+- [ ] Versie + buildNumber + versionCode opgehoogd in `app.json`
+- [ ] `npx tsc --noEmit` zonder fouten
+- [ ] Getest op een echt iOS- én Android-toestel (preview/TestFlight), in licht én donker thema
+- [ ] Datumkiezer, tijdkiezers, meldingen, CSV-export/import, Pro kopen en herstellen getest
+- [ ] Android: build → submit `preview` → testen → `production`
+- [ ] iOS: build → submit → TestFlight testen → versie indienen voor review
+- [ ] Release-notes (NL/EN) ingevuld in beide stores
+- [ ] `docs/CHANGELOG.md` bijgewerkt en alles gecommit/gepusht
+
+## 8. Updates zonder store (optioneel, nu niet ingericht)
+
+Met EAS Update kun je JS-wijzigingen zonder nieuwe store-build uitrollen. Daarvoor zijn
+`expo-updates` en een `runtimeVersion` nodig (`{"policy": "appVersion"}`). Nu niet ingericht;
+elke wijziging gaat via een store-build.

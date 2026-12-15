@@ -4,6 +4,7 @@ import { isSameDay } from 'date-fns';
 import React from 'react';
 import {
   Linking,
+  Modal,
   Platform,
   Pressable,
   Share,
@@ -18,6 +19,7 @@ import type { Locale, Person } from './types';
 import {
   ageOn,
   agePhrase,
+  formatDMY_localized,
   formatDM_localized,
   nextOccurrence,
   toISODateLocal,
@@ -35,6 +37,109 @@ export type PersonRowProps = {
   onDelete: (p: Person) => void;
 };
 
+// ───────────────────────────────────────────────────────────────────────────────
+// Date / time pickers
+//
+// Android: the native dialog (display="default"). It fires onChange exactly once
+//          ('set' or 'dismissed'), so we close immediately.
+// iOS:     the native picker is NOT a dialog. With display="spinner" it fires
+//          onChange on every wheel tick, and with display="compact" it first shows
+//          an extra small button. The old code closed the picker on the first
+//          onChange, which made the spinner disappear after one tick (time) and
+//          required two taps for the date. We now show the spinner in a small
+//          bottom sheet with a temporary value and explicit Cancel / Done buttons.
+//          textColor + themeVariant keep the wheel readable in dark mode.
+
+const LOCALE_TAG: Record<Locale, string> = {
+  nl: 'nl-NL', en: 'en-GB', de: 'de-DE', es: 'es-ES', pt: 'pt-PT', fr: 'fr-FR', it: 'it-IT',
+};
+
+const MIN_DATE = new Date(1900, 0, 1, 12, 0, 0, 0);
+
+function IOSPickerSheet({
+  visible,
+  value,
+  mode,
+  onCancel,
+  onDone,
+  C,
+  themeVariant,
+  L,
+}: {
+  visible: boolean;
+  value: Date;
+  mode: 'date' | 'time';
+  onCancel: () => void;
+  onDone: (d: Date) => void;
+  C: ThemeColors;
+  themeVariant: 'light' | 'dark';
+  L: Locale;
+}) {
+  const [temp, setTemp] = React.useState<Date>(value);
+
+  // reset the temporary value every time the sheet opens
+  React.useEffect(() => {
+    if (visible) setTemp(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <Pressable
+        style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' }}
+        onPress={onCancel}
+        accessibilityRole="button"
+        accessibilityLabel={t(L, 'cancel')}
+      >
+        {/* inner Pressable swallows taps so the sheet itself doesn't close */}
+        <Pressable
+          onPress={() => {}}
+          style={{
+            backgroundColor: C.modalBg,
+            borderTopLeftRadius: 16,
+            borderTopRightRadius: 16,
+            borderWidth: 1,
+            borderColor: C.modalBorder,
+            paddingBottom: 28,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderBottomColor: C.modalBorder,
+            }}
+          >
+            <TouchableOpacity onPress={onCancel} accessibilityRole="button">
+              <Text style={{ color: C.textMuted, fontSize: 17 }}>{t(L, 'cancel')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => onDone(temp)} accessibilityRole="button">
+              <Text style={{ color: C.accent, fontSize: 17, fontWeight: '700' }}>{t(L, 'done')}</Text>
+            </TouchableOpacity>
+          </View>
+          <DateTimePicker
+            value={temp}
+            mode={mode}
+            display="spinner"
+            is24Hour
+            locale={LOCALE_TAG[L]}
+            themeVariant={themeVariant}
+            textColor={C.text}
+            minimumDate={mode === 'date' ? MIN_DATE : undefined}
+            onChange={(_ev, date) => {
+              if (date) setTemp(date);
+            }}
+            style={{ alignSelf: 'stretch' }}
+          />
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 // Small inline control to open the native time picker and return the chosen hour/minute.
 export function TimePickerButton({
   hour,
@@ -43,6 +148,7 @@ export function TimePickerButton({
   styles,
   C,
   themeVariant,
+  L,
 }: {
   hour: number;
   minute: number;
@@ -50,6 +156,7 @@ export function TimePickerButton({
   styles: Styles;
   C: ThemeColors;
   themeVariant: 'light' | 'dark';
+  L: Locale;
 }) {
   const [open, setOpen] = React.useState(false);
   const value = new Date();
@@ -64,49 +171,62 @@ export function TimePickerButton({
           { opacity: pressed ? 0.6 : 1, borderColor: C.inputBorder },
         ]}
       >
-        <Text
-          style={[
-            styles.timeBtnText,
-            { color: C.text },
-          ]}
-        >
+        <Text style={[styles.timeBtnText, { color: C.text }]}>
           {String(hour).padStart(2, '0')}:{String(minute).padStart(2, '0')}
         </Text>
       </Pressable>
 
-      {open && (
-        <DateTimePicker
+      {Platform.OS === 'ios' ? (
+        <IOSPickerSheet
+          visible={open}
           value={value}
           mode="time"
-          is24Hour
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          {...(Platform.OS === 'ios' ? { themeVariant } : {})}
-          onChange={(ev, date) => {
+          C={C}
+          themeVariant={themeVariant}
+          L={L}
+          onCancel={() => setOpen(false)}
+          onDone={(d) => {
             setOpen(false);
-            if (!date) return;
-            onChange(date.getHours(), date.getMinutes());
+            onChange(d.getHours(), d.getMinutes());
           }}
         />
+      ) : (
+        open && (
+          <DateTimePicker
+            value={value}
+            mode="time"
+            is24Hour
+            display="default"
+            onChange={(ev, date) => {
+              setOpen(false);
+              if (ev.type !== 'set' || !date) return;
+              onChange(date.getHours(), date.getMinutes());
+            }}
+          />
+        )
       )}
     </View>
   );
 }
 
-// Inline date field that opens the native date picker and returns a new ISO date
+// Date field that opens the native date picker and returns a new ISO date (YYYY-MM-DD).
 export function DatePickerField({
   valueISO,
   onChange,
   styles,
   C,
-  themeVariant
+  themeVariant,
+  L,
 }: {
   valueISO: string;
   onChange: (iso: string) => void;
   styles: Styles;
   C: ThemeColors;
   themeVariant: 'light' | 'dark';
+  L: Locale;
 }) {
   const [open, setOpen] = React.useState(false);
+  // Noon avoids any DST / timezone off-by-one when converting back to YYYY-MM-DD.
   const d = ymdToLocalNoonDate(valueISO);
 
   return (
@@ -117,24 +237,41 @@ export function DatePickerField({
           styles.timeBtn,
           { opacity: pressed ? 0.6 : 1, borderColor: C.inputBorder },
         ]}
+        accessibilityRole="button"
       >
         <Text style={[styles.timeBtnText, { color: C.text }]}>
-          {toISODateLocal(d)}
+          {formatDMY_localized(valueISO, L)}
         </Text>
       </Pressable>
 
-      {open && (
-        <DateTimePicker
+      {Platform.OS === 'ios' ? (
+        <IOSPickerSheet
+          visible={open}
           value={d}
           mode="date"
-          display={Platform.OS === 'ios' ? 'compact' : 'default'}
-          {...(Platform.OS === 'ios' ? { themeVariant } : {})}
-          onChange={(ev, date) => {
+          C={C}
+          themeVariant={themeVariant}
+          L={L}
+          onCancel={() => setOpen(false)}
+          onDone={(date) => {
             setOpen(false);
-            if (!date) return;
             onChange(toISODateLocal(date));
           }}
         />
+      ) : (
+        open && (
+          <DateTimePicker
+            value={d}
+            mode="date"
+            display="default"
+            minimumDate={MIN_DATE}
+            onChange={(ev, date) => {
+              setOpen(false);
+              if (ev.type !== 'set' || !date) return;
+              onChange(toISODateLocal(date));
+            }}
+          />
+        )
       )}
     </View>
   );

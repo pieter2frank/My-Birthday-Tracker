@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Birthday Tracker",
     "slug": "birthday-reminder",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon-mbt2.png",
     "scheme": "birthdayreminder",
@@ -17,11 +17,14 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.mybirthdaytracker",
       "jsEngine": "hermes",
-      "buildNumber": "122",
+      "buildNumber": "123",
       "splash": {
         "image": "./assets/images/splash_icon_ios.png",
         "resizeMode": "contain",
         "backgroundColor": "#0f172a"
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -35,10 +38,10 @@
       ],
       "edgeToEdgeEnabled": true,
       "package": "com.pieter2frank.birthdayreminder",
-      "versionCode": 122,
+      "versionCode": 123,
       "jsEngine": "hermes",
       "splash": {
-        "image": "./assets/splash_icon_android.png",
+        "image": "./assets/images/splash_icon_android.png",
         "resizeMode": "contain",
         "backgroundColor": "#0f172a"
       }

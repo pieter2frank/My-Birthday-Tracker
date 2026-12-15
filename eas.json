@@ -1,27 +1,39 @@
 {
   "cli": {
-    "version": ">= 6.0.0"
+    "version": ">= 16.17.4",
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
-      "distribution": "internal",
       "developmentClient": true,
-      "android": { "buildType": "apk" }
-    },
-    "internal": {
       "distribution": "internal",
       "android": { "buildType": "apk" }
     },
-    "play-internal": {
+    "preview": {
       "distribution": "store",
       "android": { "buildType": "app-bundle" }
+    },
+    "preview-apk": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
     },
     "production": {
       "distribution": "store",
       "android": { "buildType": "app-bundle" }
+    },
+    "internal": {
+      "extends": "preview-apk"
+    },
+    "play-internal": {
+      "extends": "preview"
     }
   },
   "submit": {
-    "production": {}
+    "preview": {
+      "android": { "track": "internal" }
+    },
+    "production": {
+      "android": { "track": "production" }
+    }
   }
 }

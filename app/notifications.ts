@@ -235,7 +235,7 @@ async function scheduleSafe(req: Notifications.NotificationRequestInput) {
 // ───────────────────────────────────────────────────────────────────────────────
 // Planning routines
 async function scheduleDaily(settings: Settings, people: Person[], L: Locale) {
-  const horizonDays = Platform.OS === 'ios' ? 30 : 60;
+  const horizonDays = Platform.OS === 'ios' ? 45 : 60;
   const now = new Date();
 
   for (let i = 0; i < horizonDays; i++) {
@@ -327,7 +327,7 @@ function nextAnchorForWeekdayMon0(
 }
 
 async function scheduleWeekly(settings: Settings, people: Person[], L: Locale) {
-  const horizonWeeks = Platform.OS === 'ios' ? 8 : 12;
+  const horizonWeeks = Platform.OS === 'ios' ? 12 : 12;
   const now = new Date();
   const DAY = 24 * 60 * 60 * 1000;
   const weekdayMon0 = settingsWeekdayToMon0(settings.weeklySummaryWeekday);

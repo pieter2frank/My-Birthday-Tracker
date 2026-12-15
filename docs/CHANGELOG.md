@@ -1,8 +1,13 @@
 # Changelog
 
-## 1.2.4 (build 124) – december 2026
+## 1.2.14 (build 1214) – december 2026
 
-- Versienummer opgehoogd voor nieuwe testbuild; inhoud gelijk aan 1.2.3.
+Bevat alle wijzigingen van 1.2.3 hieronder, plus het lokale werk van 1.2.13:
+- Facebook SDK (react-native-fbsdk-next) toegevoegd.
+- Expo SDK 54 bijgewerkt naar 54.0.29 met bijbehorende pakketten; React Native 0.81.5.
+- Opslag zonder MMKV (alleen AsyncStorage), voor de 16 KB-paginagrootte-eis van Google Play.
+- Nieuwe splash-afbeeldingen; iOS exportcompliance (ITSAppUsesNonExemptEncryption) ingesteld.
+- Pro-cache wordt nu asynchroon geladen, omdat opslag async is.
 
 ## 1.2.3 (build 123) – december 2026
 

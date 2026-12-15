@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Birthday Tracker",
     "slug": "birthday-reminder",
-    "version": "1.2.4",
+    "version": "1.2.14",
     "orientation": "portrait",
     "icon": "./assets/images/icon-mbt2.png",
     "scheme": "birthdayreminder",
@@ -17,7 +17,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.mybirthdaytracker",
       "jsEngine": "hermes",
-      "buildNumber": "124",
+      "buildNumber": "1214",
       "splash": {
         "image": "./assets/images/splash_icon_ios.png",
         "resizeMode": "contain",
@@ -34,11 +34,12 @@
       },
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "com.google.android.gms.permission.AD_ID" 
       ],
       "edgeToEdgeEnabled": true,
       "package": "com.pieter2frank.birthdayreminder",
-      "versionCode": 124,
+      "versionCode": 1214,
       "jsEngine": "hermes",
       "splash": {
         "image": "./assets/images/splash_icon_android.png",
@@ -58,11 +59,26 @@
           "android": {
             "newArchEnabled": true,
             "enableProguardInReleaseBuilds": true,
-            "enableShrinkResources": true
+            "enableShrinkResources": true,
+            "enableMinifyInReleaseBuilds": true,
+            "kotlinVersion": "2.2.20",
+            "ndkVersion": "27.0.12077973"
           },
           "ios": {
             "newArchEnabled": true
           }
+        }
+      ],
+      [
+        "react-native-fbsdk-next",
+        {
+          "appID": "878533541714167",
+          "clientToken": "97f2d4ec3c18d7a511aa2fdf38f6fa23",
+          "displayName": "My Birthday Tracker",
+          "scheme": "fb878533541714167",
+          "advertiserIDCollectionEnabled": true,
+          "autoLogAppEventsEnabled": true,
+          "isAutoInitEnabled": true
         }
       ],
       "expo-router",

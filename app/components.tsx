@@ -79,12 +79,24 @@ export function TimePickerButton({
           value={value}
           mode="time"
           is24Hour
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          display={Platform.OS === 'ios' ? 'compact' : 'default'}
           {...(Platform.OS === 'ios' ? { themeVariant } : {})}
           onChange={(ev, date) => {
+          // sluit picker altijd zodra user klaar is (iOS + Android)
+          if (Platform.OS === 'android') {
             setOpen(false);
-            if (!date) return;
-            onChange(date.getHours(), date.getMinutes());
+            if (ev?.type === 'dismissed') return;
+          } else {
+            // iOS: compact geeft evt. undefined bij cancel
+            if (ev?.type === 'dismissed') {
+              setOpen(false);
+              return;
+            }
+            // ook na een geldige keuze sluiten
+            setOpen(false);
+          }
+          if (!date) return;
+          onChange(date.getHours(), date.getMinutes());
           }}
         />
       )}
@@ -130,7 +142,10 @@ export function DatePickerField({
           display={Platform.OS === 'ios' ? 'compact' : 'default'}
           {...(Platform.OS === 'ios' ? { themeVariant } : {})}
           onChange={(ev, date) => {
-            setOpen(false);
+            if (Platform.OS === 'android') {
+              setOpen(false);
+              if (ev?.type === 'dismissed') return;
+            }
             if (!date) return;
             onChange(toISODateLocal(date));
           }}

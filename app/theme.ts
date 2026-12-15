@@ -77,7 +77,7 @@ export type ThemeColors = typeof THEME.dark;
 export function createStyles(C: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: C.bg },
-    topBar: { paddingHorizontal: 16, paddingTop: 34, paddingBottom: 8 },
+    topBar: { paddingHorizontal: 16, paddingTop: 25, paddingBottom: 8 },
     h1: { color: C.text, fontSize: 24, fontWeight: '800' },
     h2: { color: C.text, fontSize: 18, fontWeight: '800', marginTop: 16, marginHorizontal: 16, marginBottom: 8 },
     h3: { color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 8 },
@@ -280,6 +280,25 @@ export function createStyles(C: ThemeColors) {
       marginTop: 8,
       textDecorationLine: 'none',
       marginBottom: 10,
-    }
+    },
+
+    settingsLinkBtn: {
+    width: '100%',
+    marginTop: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.btnBorder,
+    backgroundColor: C.btnBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  settingsLinkText: {
+    color: C.text,
+    fontWeight: '700',
+  },
+
   });
 }

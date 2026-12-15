@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Birthday Tracker",
     "slug": "birthday-reminder",
-    "version": "1.2.2",
+    "version": "1.2.13",
     "orientation": "portrait",
     "icon": "./assets/images/icon-mbt2.png",
     "scheme": "birthdayreminder",
@@ -17,11 +17,14 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.mybirthdaytracker",
       "jsEngine": "hermes",
-      "buildNumber": "122",
+      "buildNumber": "1213",
       "splash": {
         "image": "./assets/images/splash_icon_ios.png",
         "resizeMode": "contain",
         "backgroundColor": "#0f172a"
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -31,14 +34,15 @@
       },
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "com.google.android.gms.permission.AD_ID" 
       ],
       "edgeToEdgeEnabled": true,
       "package": "com.pieter2frank.birthdayreminder",
-      "versionCode": 122,
+      "versionCode": 1213,
       "jsEngine": "hermes",
       "splash": {
-        "image": "./assets/splash_icon_android.png",
+        "image": "./assets/images/splash_icon_android.png",
         "resizeMode": "contain",
         "backgroundColor": "#0f172a"
       }
@@ -55,11 +59,26 @@
           "android": {
             "newArchEnabled": true,
             "enableProguardInReleaseBuilds": true,
-            "enableShrinkResources": true
+            "enableShrinkResources": true,
+            "enableMinifyInReleaseBuilds": true,
+            "kotlinVersion": "2.2.20",
+            "ndkVersion": "27.0.12077973"
           },
           "ios": {
             "newArchEnabled": true
           }
+        }
+      ],
+      [
+        "react-native-fbsdk-next",
+        {
+          "appID": "878533541714167",
+          "clientToken": "97f2d4ec3c18d7a511aa2fdf38f6fa23",
+          "displayName": "My Birthday Tracker",
+          "scheme": "fb878533541714167",
+          "advertiserIDCollectionEnabled": true,
+          "autoLogAppEventsEnabled": true,
+          "isAutoInitEnabled": true
         }
       ],
       "expo-router",

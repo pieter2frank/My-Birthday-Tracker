@@ -43,7 +43,7 @@ import { DatePickerField, PersonRow, Pill, TimePickerButton } from './components
 import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_SETTINGS, RC_API_KEY, appVersion } from './constants';
 import { useDebouncedEffect } from './hooks';
 import { STR, WEEKDAY_ABBR, t } from './i18n';
-import { getJSON, getJSONAsync, setJSON } from './storage';
+import { getJSON, setJSON } from './storage';
 import { THEME, createStyles, type ThemeColors } from './theme';
 import type { Locale, Person, RcOfferings, Settings } from './types';
 import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } from './utils';
@@ -152,10 +152,10 @@ export default function Index() {
         await ensureNotifPerms();
         
 
-        const ps = getJSON<Person[]>(K_PEOPLE) || await getJSONAsync<Person[]>(K_PEOPLE);
+        const ps = await getJSON<Person[]>(K_PEOPLE);
         if (ps) setPeople(ps);
 
-        const st = getJSON<Partial<Settings>>(K_SETTINGS) || await getJSONAsync<Partial<Settings>>(K_SETTINGS);
+        const st = await getJSON<Partial<Settings>>(K_SETTINGS);
         if (st) setSettings(s => ({ ...s, ...st }));
 
         await new Promise(r => setTimeout(r, 1500));
@@ -202,8 +202,17 @@ export default function Index() {
 
 
   // Persist
-  useDebouncedEffect(() => setJSON(K_PEOPLE, people), [people], 200);
-  useDebouncedEffect(() => setJSON(K_SETTINGS, settings), [settings], 200);
+  useDebouncedEffect(() => {
+    void setJSON(K_PEOPLE, people).catch((e) =>
+      console.warn('Persist people failed', String(e))
+    );
+  }, [people], 200);
+
+  useDebouncedEffect(() => {
+    void setJSON(K_SETTINGS, settings).catch((e) =>
+      console.warn('Persist settings failed', String(e))
+    );
+  }, [settings], 200);
 
   const notifSig = useMemo(
     () => buildNotificationSignature(settings, people),
@@ -516,7 +525,7 @@ export default function Index() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ExpoStatusBar style={effectiveTheme === 'light' ? 'dark' : 'light'} />
+      <ExpoStatusBar style={effectiveTheme === 'light' ? 'dark' : 'light'} backgroundColor={C.bg}/>
 
       {/* Titel */}
       <View style={styles.topBar}>
@@ -617,9 +626,6 @@ export default function Index() {
           </TouchableOpacity>
           <TouchableOpacity style={styles.bottomBtn} onPress={() => setSettingsOpen(true)}>
             <Ionicons name="settings-outline" size={22} color={effectiveTheme === 'light' ? '#16a34a' : 'white'} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.bottomBtn} onPress={() => setInfoOpen(true)}>
-            <Ionicons name="information-circle-outline" size={22} color={effectiveTheme === 'light' ? '#16a34a' : 'white'} />
           </TouchableOpacity>
         </View>
 
@@ -787,7 +793,43 @@ export default function Index() {
                 <Pill active={settings.themeMode === 'light'} onPress={() => setSettings(s => ({ ...s, themeMode: 'light' }))} styles={styles}>{t(L, 'themeLight')}</Pill>
               </View>
             </View>
+                
+            {/* App / Legal */}
+            <View style={{ marginTop: 18 }}>
+              <Text style={styles.settingLabel}> </Text>
 
+              <TouchableOpacity
+                style={styles.settingsLinkBtn}
+                onPress={() => setInfoOpen(true)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.settingsLinkText}>{t(L, 'aboutApp')}</Text>
+                <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.settingsLinkBtn}
+                onPress={() => Linking.openURL(STR[L].privacyUrl)}
+                accessibilityRole="link"
+              >
+                <Text style={styles.settingsLinkText}>{t(L, 'privacyPolicy')}</Text>
+                <Ionicons name="open-outline" size={18} color={C.textMuted} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.settingsLinkBtn}
+                onPress={() => Linking.openURL(STR[L].termsUrl)}
+                accessibilityRole="link"
+              >
+                <Text style={styles.settingsLinkText}>{t(L, 'termsAndConditions')}</Text>
+                <Ionicons name="open-outline" size={18} color={C.textMuted} />
+              </TouchableOpacity>
+
+              <Text style={{ color: C.textMuted, marginTop: 10 }}>
+                {t(L, 'version')}: {appVersion}
+              </Text>
+            </View>
+    
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
               <TouchableOpacity style={[styles.bottomBtn, { flex: 1 }]} onPress={() => setSettingsOpen(false)}>
                 <Text style={styles.bottomBtnText}>{t(L, 'close')}</Text>

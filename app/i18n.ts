@@ -104,7 +104,17 @@ export const STR: Record<Locale, Record<string, any>> = {
     notifDailyTitle: 'Feest vandaag! 🎈',
     notifWeeklyTitle: 'Verjaardagen komende week! 🎉',
     ageYears: '{count} jaar',
-    WEEKDAY_ABBR: ['zo','ma','di','wo','do','vr','za']
+    WEEKDAY_ABBR: ['zo','ma','di','wo','do','vr','za'],
+    exportFailedTitle: 'Export',
+    exportFailed: 'Export failed. Please try again.',
+    exportNothingToExport: 'Nothing to export yet.',
+    exportPrepared: ({ fileName }: { fileName: string }) => `Export ready: ${fileName}`,
+    exportDone: ({ fileName }: { fileName: string }) => `Export completed: ${fileName}`,
+    appSection: 'Info over deze app',
+    privacyPolicy: 'Privacybeleid',
+    termsAndConditions: 'Algemene voorwaarden',
+    privacyUrl: 'https://www.mybirthdaytracker.app/privacy.html',
+    termsUrl: 'https://www.mybirthdaytracker.app/termsofuse.html',
   },
   en: {
     title: 'My Birthday Tracker',
@@ -209,7 +219,17 @@ export const STR: Record<Locale, Record<string, any>> = {
     notifDailyTitle: 'Time to celebrate! 🎈',
     notifWeeklyTitle: 'Birthdays this coming week! 🎉',
     ageYears: '{count} years',
-    WEEKDAY_ABBR: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+    WEEKDAY_ABBR: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],
+    exportFailedTitle: 'Export',
+    exportFailed: 'Export mislukt. Probeer het opnieuw.',
+    exportNothingToExport: 'Nog niets om te exporteren.',
+    exportPrepared: ({ fileName }: { fileName: string }) => `Export klaar: ${fileName}`,
+    exportDone: ({ fileName }: { fileName: string }) => `Export afgerond: ${fileName}`,
+    appSection: 'About this app',
+    privacyPolicy: 'Privacy Policy',
+    termsAndConditions: 'Terms & Conditions',
+    privacyUrl: 'https://www.mybirthdaytracker.app/privacy.html',
+    termsUrl: 'https://www.mybirthdaytracker.app/termsofuse.html',
   },
   de: {
     title: 'Mein Geburtstags-Tracker',
@@ -319,6 +339,11 @@ export const STR: Record<Locale, Record<string, any>> = {
     notifWeeklyTitle: 'Geburtstage in der kommenden Woche! 🎉',
     ageYears: '{count} Jahre',
     WEEKDAY_ABBR: ['So','Mo','Di','Mi','Do','Fr','Sa'],
+    appSection: 'Über diese App',
+    privacyPolicy: 'Datenschutzerklärung',
+    termsAndConditions: 'Allgemeine Geschäftsbedingungen',
+    privacyUrl: 'https://www.mybirthdaytracker.app/privacy.html',
+    termsUrl: 'https://www.mybirthdaytracker.app/termsofuse.html',
   },
   es: {
     title: 'My Birthday Tracker',
@@ -425,7 +450,12 @@ export const STR: Record<Locale, Record<string, any>> = {
     notifDailyTitle: '¡Fiesta hoy! 🎈',
     notifWeeklyTitle: '¡Cumpleaños de la próxima semana! 🎉',
     ageYears: '{count} años',
-    WEEKDAY_ABBR: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+    WEEKDAY_ABBR: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
+    appSection: 'Acerca de esta aplicación',
+    privacyPolicy: 'Política de privacidad',
+    termsAndConditions: 'Términos y condiciones',
+    privacyUrl: 'https://www.mybirthdaytracker.app/privacy.html',
+    termsUrl: 'https://www.mybirthdaytracker.app/termsofuse.html',
   },
   pt: {
     title: 'My Birthday Tracker',
@@ -532,7 +562,12 @@ export const STR: Record<Locale, Record<string, any>> = {
     notifDailyTitle: 'Festa hoje! 🎈',
     notifWeeklyTitle: 'Aniversários da próxima semana! 🎉',
     ageYears: '{count} anos',
-    WEEKDAY_ABBR: ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+    WEEKDAY_ABBR: ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], 
+    appSection: 'Sobre esta aplicação',
+    privacyPolicy: 'Política de Privacidade',
+    termsAndConditions: 'Termos e Condições',
+    privacyUrl: 'https://www.mybirthdaytracker.app/privacy.html',
+    termsUrl: 'https://www.mybirthdaytracker.app/termsofuse.html',
   },
   fr: {
     title: 'My Birthday Tracker',
@@ -639,7 +674,12 @@ export const STR: Record<Locale, Record<string, any>> = {
     notifDailyTitle: "C'est la fête aujourd'hui ! 🎈",
     notifWeeklyTitle: 'Anniversaires de la semaine prochaine ! 🎉',
     ageYears: '{count} ans',
-    WEEKDAY_ABBR: ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam']
+    WEEKDAY_ABBR: ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'],
+    appSection: 'À propos de cette application',
+    privacyPolicy: 'Politique de confidentialité',
+    termsAndConditions: 'Conditions générales',
+    privacyUrl: 'https://www.mybirthdaytracker.app/privacy.html',
+    termsUrl: 'https://www.mybirthdaytracker.app/termsofuse.html',
   },
   it: {
     title: 'My Birthday Tracker',
@@ -746,7 +786,12 @@ export const STR: Record<Locale, Record<string, any>> = {
     notifDailyTitle: 'Festa oggi! 🎈',
     notifWeeklyTitle: 'Compleanni della prossima settimana! 🎉',
     ageYears: '{count} anni',
-    WEEKDAY_ABBR: ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab']
+    WEEKDAY_ABBR: ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'],
+    appSection: 'Informazioni su questa app',
+    privacyPolicy: 'Informativa sulla privacy',
+    termsAndConditions: 'Termini e condizioni',
+    privacyUrl: 'https://www.mybirthdaytracker.app/privacy.html',
+    termsUrl: 'https://www.mybirthdaytracker.app/termsofuse.html',
   }
 };
 

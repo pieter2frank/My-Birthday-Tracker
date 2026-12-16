@@ -1,6 +1,9 @@
 # Changelog
 
-## Nog niet uitgebracht
+## 1.2.16 (build 1216) – december 2026
+
+- Facebook SDK: `advertiserIDCollectionEnabled` uit. De app verzamelt geen advertentie-ID meer,
+  dus geen App Tracking Transparency-melding nodig (voorkomt afwijzing op Apple-richtlijn 5.1.2).
 
 - Fix: knop *Aankopen herstellen* onderaan 'Over deze app' toonde geen tekst (de knop klapte in
   tot nul hoogte door `flex: 1` in een verticale lay-out). Nu met tekst en icoon.

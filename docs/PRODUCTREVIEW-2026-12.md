@@ -20,7 +20,7 @@ herhaald. Gerangschikt op impact ten opzichte van moeite.
 
 | # | Voorstel | Impact | Moeite |
 |---|---|---|---|
-| 7 | **Pro meer waard maken.** Nu alleen "meer dan 20 personen". Pakket: herinnering X dagen vooraf, importeren uit Contacten, widget, automatische back-up, eigen felicitatieteksten. Laat dit pakket in de paywall zien; toon de Pro-kaart vanaf ~15 personen. | hoog | middel |
+| 7 | **Pro meer waard maken.** Nu alleen "meer dan 20 personen". Pakket: importeren uit Contacten, widget, automatische back-up, eigen felicitatieteksten. Laat dit pakket in de paywall zien; toon de Pro-kaart vanaf ~15 personen. Vooruitkijken bestaat al: de **wekelijkse samenvatting** (instelbare dag en tijd) meldt alle verjaardagen van de komende 7 dagen. Eventuele aanvulling: per persoon een vaste herinnering X dagen vooraf (bv. 3 dagen, om een cadeau te kopen), los van de weekdag van de samenvatting – kleinere winst dan de andere punten. | hoog | middel |
 | 8 | **Automatische back-up.** Gegevens staan alleen op de telefoon. Periodiek een back-upbestand wegschrijven (iOS: zichtbaar in Bestanden via `UIFileSharingEnabled`; Android: Drive/Downloads) + seintje "laatste back-up 3 maanden geleden". | hoog | middel |
 | 9 | **Eerste start / onboarding.** Nu: leeg scherm + direct de systeemvraag over meldingen. Beter: korte welkomst (taal bevestigen → eerste verjaardag toevoegen of importeren → daarna pas toestemming vragen). | hoog | klein–middel |
 | 10 | **Betrouwbare meldingen.** Per persoon een jaarlijks herhalende melding (`CALENDAR`-trigger, max. 64 op iOS) i.p.v. 45/60 dagen vooruit plannen (zie screening #7). | hoog | middel |
@@ -33,4 +33,4 @@ herhaald. Gerangschikt op impact ten opzichte van moeite.
 |---|---|
 | 1.2.17 | Bugs 1–6 (deze release) |
 | 1.3.0 | Nieuwe opzet uit ANALYSE-UI + onboarding (9) |
-| 1.4.0 "Pro 2.0" | 7, 8 en 10, plus nieuwe schermafbeeldingen in de stores |
+| 1.4.0 "Pro 2.0" | 7, 8 en 10, plus nieuwe schermafbeeldingen in de stores (wekelijkse samenvatting in de paywall/storetekst als sterk punt noemen) |

@@ -417,7 +417,10 @@ export async function rescheduleAllNotifications(settings: Settings, people: Per
   await clearAllScheduled();
 
   try {
-    await scheduleWeekly(settings, people, L);
+    // Respect the "weekly summary" switch (it was ignored before 1.2.17).
+    if (settings.weeklySummaryEnabled) {
+      await scheduleWeekly(settings, people, L);
+    }
     await scheduleDaily(settings, people, L);
   } catch (e: unknown) {
     // swallow

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.17 (build 1217) – december 2026
+
+Zie [PRODUCTREVIEW-2026-12.md](./PRODUCTREVIEW-2026-12.md), punten 1–6.
+
+- Fix: bij het opstarten kon de verjaardagslijst (en de instellingen) worden overschreven met een
+  lege lijst. Gegevens worden nu eerst geladen; pas daarna wordt er opgeslagen en ingepland.
+- Fix: de schakelaar *Wekelijkse samenvatting* werkt nu echt.
+- Nieuw: bij een eerste installatie volgt de app de taal van de telefoon.
+- CSV-import: duidelijke foutmelding bij een verkeerd bestand, ongeldige datums worden
+  overgeslagen, Excel-bestanden met BOM werken. CSV-export: ontbrekende "melding op de dag" = aan.
+- Opstarten 1,5 seconde sneller (geen kunstmatige wachttijd meer).
+- Facebook SDK verwijderd en Android-permissie `AD_ID` geblokkeerd: de app stuurt geen gegevens
+  meer naar Facebook. Na deze release de privacylabels (App Store Connect) en Data safety
+  (Play Console) bijwerken: geen advertentie-ID, geen gegevens gedeeld met derden.
+
 ## 1.2.16 (build 1216) – december 2026
 
 - Facebook SDK: `advertiserIDCollectionEnabled` uit. De app verzamelt geen advertentie-ID meer,

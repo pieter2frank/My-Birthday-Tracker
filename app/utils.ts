@@ -151,12 +151,20 @@ const csvEsc = (s?: string) =>
   `"${(s ?? '').toString().replace(/"/g, '""')}"`;
 
 export function toCSVRow(p: Person) {
-  return [p.id, csvEsc(p.name), p.type, p.dateISO, csvEsc(p.label), p.sameDayReminder ? 'true' : 'false'].join(',');
+  return [p.id, csvEsc(p.name), p.type, p.dateISO, csvEsc(p.label), (p.sameDayReminder ?? true) ? 'true' : 'false'].join(',');
+}
+
+// True for a real calendar date in YYYY-MM-DD form (rejects e.g. 2024-02-31 or 31-12-2024).
+export function isValidISODate(iso?: string): boolean {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d && y >= 1900;
 }
 
 export function parseCSV(text: string): Person[] {
   const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-  if (!lines.length || lines[0].trim() !== CSV_HEADER) throw new Error('BAD_HEADER');
+  if (!lines.length || lines[0].replace(/^\uFEFF/, '').trim() !== CSV_HEADER) throw new Error('BAD_HEADER');
   const out: Person[] = [];
   for (let i = 1; i < lines.length; i++) {
     const cols: string[] = [];
@@ -176,14 +184,16 @@ export function parseCSV(text: string): Person[] {
     }
     cols.push(cur);
     const [id, name, type, dateISO, label, sameDayReminder] = cols;
-    if (!name || !dateISO) continue;
+    if (!name?.trim() || !isValidISODate(dateISO)) continue; // skip unusable rows
+    const reminder = (sameDayReminder ?? '').trim().toLowerCase();
     out.push({
       id: id || uuid(),
       name,
       type: (['birthday', 'anniversary', 'other'].includes(type) ? (type as EventType) : 'other'),
       dateISO,
       label,
-      sameDayReminder: sameDayReminder === 'true' || sameDayReminder === '1',
+      // Empty/missing → on (same default as a new person); only an explicit false/0 turns it off.
+      sameDayReminder: !(reminder === 'false' || reminder === '0'),
     });
   }
   return out;

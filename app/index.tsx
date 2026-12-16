@@ -342,6 +342,31 @@ export default function Index() {
     );
   }, [L]);
 
+  // Open "About" from inside Settings.
+  // iOS can only show ONE of our sibling <Modal>s at a time. Opening the Info modal while
+  // the Settings modal is still on screen silently fails, and leaves an invisible native
+  // modal behind that swallows every touch (the whole app looks frozen). So: close
+  // Settings first and open Info once it is fully dismissed (onDismiss is iOS-only;
+  // Android has no such limitation, a short delay is enough there).
+  const pendingInfoAfterSettings = useRef(false);
+  function openInfoFromSettings() {
+    if (Platform.OS === 'ios') {
+      pendingInfoAfterSettings.current = true;
+      setSettingsOpen(false);
+      // fallback in case onDismiss doesn't fire
+      setTimeout(onSettingsDismissed, 800);
+    } else {
+      setSettingsOpen(false);
+      setTimeout(() => setInfoOpen(true), 50);
+    }
+  }
+  function onSettingsDismissed() {
+    if (pendingInfoAfterSettings.current) {
+      pendingInfoAfterSettings.current = false;
+      setInfoOpen(true);
+    }
+  }
+
   // Paywall / purchase functions
   async function openPaywall() {
     // iOS can't present the native RevenueCat paywall on top of one of our RN <Modal>s
@@ -708,7 +733,14 @@ export default function Index() {
       </Modal>
 
       {/* Settings Modal */}
-      <Modal visible={settingsOpen} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setSettingsOpen(false)}>
+      <Modal
+        visible={settingsOpen}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setSettingsOpen(false)}
+        onDismiss={onSettingsDismissed}
+      >
         <BlurView intensity={90} tint={effectiveTheme === 'light' ? 'light' : 'dark'} style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={styles.h3}>{t(L, 'settings')}</Text>
@@ -810,7 +842,7 @@ export default function Index() {
 
               <TouchableOpacity
                 style={styles.settingsLinkBtn}
-                onPress={() => setInfoOpen(true)}
+                onPress={openInfoFromSettings}
                 accessibilityRole="button"
               >
                 <Text style={styles.settingsLinkText}>{t(L, 'aboutApp')}</Text>

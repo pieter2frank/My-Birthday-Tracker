@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.15 (build 1215) – december 2026
+
+- Fix (iOS): "Over deze app" vanuit Instellingen deed niets en daarna reageerde geen enkele knop
+  meer. Oorzaak: iOS kan geen tweede (naast-gelegen) RN-`<Modal>` tonen terwijl er al één open is;
+  er bleef een onzichtbare modal achter die alle tikken opving. Instellingen sluit nu eerst, daarna
+  opent Info.
+
 ## 1.2.14 (build 1214) – december 2026
 
 Bevat alle wijzigingen van 1.2.3 hieronder, plus het lokale werk van 1.2.13:

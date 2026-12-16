@@ -1,5 +1,10 @@
 # Changelog
 
+## Nog niet uitgebracht
+
+- Fix: knop *Aankopen herstellen* onderaan 'Over deze app' toonde geen tekst (de knop klapte in
+  tot nul hoogte door `flex: 1` in een verticale lay-out). Nu met tekst en icoon.
+
 ## 1.2.15 (build 1215) – december 2026
 
 - Fix (iOS): "Over deze app" vanuit Instellingen deed niets en daarna reageerde geen enkele knop

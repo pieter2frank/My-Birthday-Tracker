@@ -928,12 +928,19 @@ export default function Index() {
             </View>
 
             {/* row 2: Restore purchases (always visible – Apple requirement) */}
+            {/* NB: bottomBtn has flex:1, which collapses to zero height in this vertical
+                layout (the label became invisible). flex:0 lets the button size to its text. */}
             <TouchableOpacity
-              style={[styles.bottomBtn, { marginTop: 8, opacity: restoring ? 0.5 : 1 }]}
+              style={[
+                styles.bottomBtn,
+                { flex: 0, flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 8, paddingVertical: 12, opacity: restoring ? 0.5 : 1 },
+              ]}
               onPress={restorePurchases}
               disabled={restoring}
               accessibilityRole="button"
+              accessibilityLabel={t(L, 'restorePurchases')}
             >
+              <Ionicons name="refresh" size={18} color={C.text} />
               <Text style={styles.bottomBtnText}>{t(L, 'restorePurchases')}</Text>
             </TouchableOpacity>
 

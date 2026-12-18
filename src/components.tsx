@@ -1,13 +1,9 @@
-import { FontAwesome } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { isSameDay } from 'date-fns';
 import React from 'react';
 import {
-  Linking,
   Modal,
   Platform,
   Pressable,
-  Share,
   Text,
   TouchableOpacity,
   View,
@@ -15,27 +11,17 @@ import {
 import { t } from './i18n';
 import type { ThemeColors } from './theme';
 import { createStyles } from './theme';
-import type { Locale, Person } from './types';
+import type { Locale } from './types';
 import {
-  ageOn,
-  agePhrase,
   formatDMY_localized,
   formatDM_localized,
-  nextOccurrence,
   toISODateLocal,
+  UNKNOWN_YEAR,
   ymdToLocalNoonDate,
 } from './utils';
 
 type Styles = ReturnType<typeof createStyles>;
 
-// Props voor PersonRow
-export type PersonRowProps = {
-  p: Person;
-  mode: 'upcoming' | 'current';
-  showShareTodayBirthday?: boolean;
-  onEdit: (p: Person) => void;
-  onDelete: (p: Person) => void;
-};
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Date / time pickers
@@ -209,6 +195,11 @@ export function TimePickerButton({
   );
 }
 
+// "Year unknown": keep day + month, store the placeholder year.
+function withYear(iso: string, hideYear: boolean) {
+  return hideYear ? `${UNKNOWN_YEAR}${iso.slice(4)}` : iso;
+}
+
 // Date field that opens the native date picker and returns a new ISO date (YYYY-MM-DD).
 export function DatePickerField({
   valueISO,
@@ -217,9 +208,11 @@ export function DatePickerField({
   C,
   themeVariant,
   L,
+  hideYear = false,
 }: {
   valueISO: string;
   onChange: (iso: string) => void;
+  hideYear?: boolean;
   styles: Styles;
   C: ThemeColors;
   themeVariant: 'light' | 'dark';
@@ -240,7 +233,7 @@ export function DatePickerField({
         accessibilityRole="button"
       >
         <Text style={[styles.timeBtnText, { color: C.text }]}>
-          {formatDMY_localized(valueISO, L)}
+          {hideYear ? formatDM_localized(valueISO, L) : formatDMY_localized(valueISO, L)}
         </Text>
       </Pressable>
 
@@ -255,7 +248,7 @@ export function DatePickerField({
           onCancel={() => setOpen(false)}
           onDone={(date) => {
             setOpen(false);
-            onChange(toISODateLocal(date));
+            onChange(withYear(toISODateLocal(date), hideYear));
           }}
         />
       ) : (
@@ -268,7 +261,7 @@ export function DatePickerField({
             onChange={(ev, date) => {
               setOpen(false);
               if (ev.type !== 'set' || !date) return;
-              onChange(toISODateLocal(date));
+              onChange(withYear(toISODateLocal(date), hideYear));
             }}
           />
         )
@@ -297,73 +290,3 @@ export function Pill({
     </Pressable>
   );
 }
-
-// Renders a single person row with subtitle, share/edit/delete actions, and tap-to-edit.
-export const PersonRow = React.memo(function PersonRow({
-  p,
-  mode,
-  showShareTodayBirthday,
-  onEdit,
-  onDelete,
-  L,
-  now,
-  styles,
-}: PersonRowProps & {
-  L: Locale;
-  now: Date;
-  styles: Styles;
-}) {
-  const when = mode === 'upcoming' ? nextOccurrence(p.dateISO, now) : now;
-  const yrs = ageOn(p.dateISO, when);
-  const phrase = agePhrase(L, yrs, mode, p.type);
-  const typeText = p.type === 'other' ? (p.label?.trim() || t(L, 'other')) : t(L, p.type);
-  const subtitle = `${formatDM_localized(p.dateISO, L)} • ${phrase} • ${typeText}`;
-  const isToday = isSameDay(nextOccurrence(p.dateISO, now), now);
-
-  // function to share today's birthday/anniversary via WhatsApp or generic share sheet
-  async function share() {
-    let msg: string;
-    if (isToday && p.type === 'birthday') {
-      msg = t(L, 'shareBirthdayToday');
-    } else if (isToday && p.type === 'anniversary') {
-      const yrsToday = ageOn(p.dateISO, now);
-      msg = t(L, 'shareAnniversaryToday', yrsToday);
-    } else {
-      msg = `${p.name} — ${subtitle}`;
-    }
-    try {
-      const wa = `whatsapp://send?text=${encodeURIComponent(msg)}`;
-      if (await Linking.canOpenURL(wa)) {
-        await Linking.openURL(wa);
-        return;
-      }
-    } catch { }
-    await Share.share({ message: msg });
-  }
-
-  return (
-    <View style={[styles.personRow, isToday && styles.rowToday]}>
-      <View style={styles.rowClip}>
-        {isToday && <View style={styles.todayStripe} />}
-        <Pressable style={{ flex: 1 }} onPress={() => onEdit(p)}>
-          <Text style={[styles.personName, isToday && styles.rowNameToday]}>{p.name}</Text>
-          <Text style={[styles.personSub, isToday && styles.rowSubtitleToday]}>{subtitle}</Text>
-        </Pressable>
-
-        <View style={styles.rowActions}>
-          {showShareTodayBirthday && (p.type === 'birthday' || p.type === 'anniversary') && (
-            <TouchableOpacity style={styles.rowBtn} onPress={share} accessibilityLabel={t(L, 'whatsappSend')}>
-              <FontAwesome name="whatsapp" size={20} color="#25D366" />
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity style={styles.iconBtn} onPress={() => onEdit(p)}>
-            <FontAwesome name="pencil" size={20} color="#FFAD2A" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtn} onPress={() => onDelete(p)}>
-            <FontAwesome name="trash" size={20} color="#cc0000" />
-          </TouchableOpacity>
-        </View>
-      </View>
-    </View>
-  );
-});

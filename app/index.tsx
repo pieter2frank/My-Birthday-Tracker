@@ -1,13 +1,12 @@
 // Externe imports
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import {
   isSameDay,
   isWithinInterval,
   startOfDay
 } from 'date-fns';
-import { BlurView } from 'expo-blur';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { getLocales } from 'expo-localization';
 import { File, Paths } from 'expo-file-system';
@@ -17,15 +16,11 @@ import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Image,
   KeyboardAvoidingView,
-  Linking,
-  Modal,
   Platform,
   Pressable,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
   useColorScheme
 } from 'react-native';
@@ -38,12 +33,16 @@ import {
   ensureNotifPerms,
   rescheduleAllNotifications
 } from '../src/notifications';
+import { Onboarding, type OnboardingNext } from '../src/Onboarding';
+import { PersonSheet } from '../src/PersonSheet';
+import { SettingsPage } from '../src/SettingsPage';
+import { ON_ACCENT, PersonRow, ProCard, haptic } from '../src/ui';
 
 // locale imports
-import { DatePickerField, PersonRow, Pill, TimePickerButton } from '../src/components';
-import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_PRO_CACHE, K_SETTINGS, RC_API_KEY, appVersion } from '../src/constants';
+import { Pill } from '../src/components';
+import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_PRO_CACHE, K_SETTINGS, PRO_CARD_FROM, RC_API_KEY } from '../src/constants';
 import { useDebouncedEffect } from '../src/hooks';
-import { STR, WEEKDAY_ABBR, t } from '../src/i18n';
+import { t } from '../src/i18n';
 import { getJSON, setJSON } from '../src/storage';
 import { THEME, createStyles, type ThemeColors } from '../src/theme';
 import type { Locale, Person, Settings } from '../src/types';
@@ -85,11 +84,16 @@ export default function Index() {
   const effectiveTheme: 'light' | 'dark' = settings.themeMode === 'system' ? (scheme === 'light' ? 'light' : 'dark') : settings.themeMode;
   const C = useMemo<ThemeColors>(() => THEME[effectiveTheme] as ThemeColors, [effectiveTheme]);
   const styles = useMemo(() => createStyles(C), [C]);
-  const nowDate = new Date();
 
   const [editingPerson, setEditingPerson] = useState<Person | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const insets = useSafeAreaInsets();
+
+  // First start (1.3.0). Decided once the stored data has been read.
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  // Bumped after the user answered the permission prompt, so notifications get scheduled.
+  const [permTick, setPermTick] = useState(0);
 
   // Pro status. Start from the last known value (cached locally) so a paying user
   // keeps Pro when RevenueCat can't be reached (offline, slow network, store hiccup).
@@ -118,7 +122,10 @@ export default function Index() {
   }, []);
 
   // Force refresh at local midnight so "Today" / "This week" roll over automatically
-  const [, forceTick] = React.useState(0);
+  const [dayTick, forceTick] = React.useState(0);
+  // One Date per day (was: a new Date every render, which made every useMemo below useless).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const nowDate = useMemo(() => new Date(), [dayTick]);
 
   React.useEffect(() => {
     const now = new Date();
@@ -147,15 +154,18 @@ export default function Index() {
   useEffect(() => {
     (async () => {
       let locale: Locale = settings.locale;
+      let onboarding = false;
       try {
         // 1. Read stored data FIRST.
         const ps = await getJSON<Person[]>(K_PEOPLE);
         const st = await getJSON<Partial<Settings>>(K_SETTINGS);
         if (ps) setPeople(ps);
-        if (st) {
-          setSettings(s => ({ ...s, ...st }));
-          if (st.locale) locale = st.locale;
-        }
+        if (st?.locale) locale = st.locale;
+        // New install (nothing stored yet) → first-start flow. Users from before 1.3.0
+        // already have people: they skip it and keep the old behaviour (prompt at start).
+        onboarding = !st?.onboardingDone && !(ps && ps.length > 0);
+        setSettings(s => ({ ...s, ...(st ?? {}), onboardingDone: onboarding ? false : true }));
+        setShowOnboarding(onboarding);
       } catch (e) {
         /* no-op */
       } finally {
@@ -164,9 +174,13 @@ export default function Index() {
       }
 
       // 2. Only then: Android channels + notification permission (may show a system dialog).
+      //    For a new install the permission is asked in the first-start flow, after an explanation.
       try {
         await ensureAndroidChannels(locale);
-        await ensureNotifPerms();
+        if (!onboarding) {
+          await ensureNotifPerms();
+          setPermTick(x => x + 1);
+        }
       } catch { /* no-op */ }
     })();
   }, []);
@@ -242,7 +256,7 @@ export default function Index() {
       // eventually: debugScheduledNotifications();
     }, 1500);
     return () => clearTimeout(t);
-  }, [notifSig, loaded]);
+  }, [notifSig, loaded, permTick]);
 
 
   // Cache: first next occurrence timestamps for all people
@@ -332,10 +346,12 @@ export default function Index() {
       }
 
       const copy = prev.slice();
-      if (i >= 0) copy[i] = editingPerson; else copy.push(editingPerson);
+      const saved = { ...editingPerson, name: editingPerson.name.trim() };
+      if (i >= 0) copy[i] = saved; else copy.push(saved);
       return copy;
     });
 
+    haptic('success');
     setEditingPerson(null);
   }
 
@@ -352,6 +368,7 @@ export default function Index() {
             // close edit modal if open for this person
             setEditingPerson(e => (e && e.id === p.id ? null : e));
 
+            haptic('warning');
             // wait till after modal close animation
             setTimeout(() => {
               setPeople(prev => {
@@ -366,29 +383,15 @@ export default function Index() {
     );
   }, [L]);
 
-  // Open "About" from inside Settings.
-  // iOS can only show ONE of our sibling <Modal>s at a time. Opening the Info modal while
-  // the Settings modal is still on screen silently fails, and leaves an invisible native
-  // modal behind that swallows every touch (the whole app looks frozen). So: close
-  // Settings first and open Info once it is fully dismissed (onDismiss is iOS-only;
-  // Android has no such limitation, a short delay is enough there).
-  const pendingInfoAfterSettings = useRef(false);
-  function openInfoFromSettings() {
-    if (Platform.OS === 'ios') {
-      pendingInfoAfterSettings.current = true;
-      setSettingsOpen(false);
-      // fallback in case onDismiss doesn't fire
-      setTimeout(onSettingsDismissed, 800);
-    } else {
-      setSettingsOpen(false);
-      setTimeout(() => setInfoOpen(true), 50);
-    }
+  // First start finished: remember it, then do what the user picked on the welcome step.
+  function requestNotifPermission() {
+    return ensureNotifPerms().then(() => setPermTick(x => x + 1)).catch(() => {});
   }
-  function onSettingsDismissed() {
-    if (pendingInfoAfterSettings.current) {
-      pendingInfoAfterSettings.current = false;
-      setInfoOpen(true);
-    }
+  function finishOnboarding(next: OnboardingNext) {
+    setShowOnboarding(false);
+    setSettings(s => ({ ...s, onboardingDone: true }));
+    if (next === 'add') setTimeout(startAdd, 250);
+    else setTimeout(() => { void onImport(); }, 250);
   }
 
   // Paywall / purchase functions
@@ -396,9 +399,9 @@ export default function Index() {
     // iOS can't present the native RevenueCat paywall on top of one of our RN <Modal>s
     // (nothing happens or it shows behind). Close our modals first and wait for the
     // dismiss animation before presenting.
-    if (infoOpen || settingsOpen) {
-      setInfoOpen(false);
-      setSettingsOpen(false);
+    // Settings is an overlay View (not a Modal) since 1.3.0; only the edit sheet is a Modal.
+    if (editingPerson) {
+      setEditingPerson(null);
       await new Promise(r => setTimeout(r, Platform.OS === 'ios' ? 500 : 50));
     }
 
@@ -449,13 +452,19 @@ export default function Index() {
   // CSV actions
   // export birthdays to CSV and share
   async function onExport() {
-    const csv = [CSV_HEADER, ...people.map(toCSVRow)].join('\n');
-    const out = new File(Paths.cache, 'birthdays.csv');
-    out.write(csv); 
-    await Sharing.shareAsync(out.uri, {
-      mimeType: 'text/csv',
-      dialogTitle: t(L, 'csvExportDialog'),
-    });
+    try {
+      const csv = [CSV_HEADER, ...people.map(toCSVRow)].join('\n');
+      const out = new File(Paths.cache, 'birthdays.csv');
+      out.writeSync(csv);
+      await Sharing.shareAsync(out.uri, {
+        mimeType: 'text/csv',
+        dialogTitle: t(L, 'csvExportDialog'),
+      });
+      // The share sheet doesn't tell whether the file was really saved; opening it counts.
+      setSettings(s => ({ ...s, lastBackupISO: toISODateLocal(new Date()) }));
+    } catch {
+      Alert.alert(t(L, 'exportFailedTitle'), t(L, 'exportFailed'));
+    }
   }
 
   // import birthdays from CSV
@@ -507,143 +516,106 @@ export default function Index() {
     Alert.alert(t(L, 'csvImported'));
   }
 
-  type SectionKey = 'today' | 'week' | 'everyone';
   type ListItem =
     | { kind: 'title'; key: string; text: string }
     | { kind: 'empty'; key: string; text: string }
-    | { kind: 'person'; key: string; section: SectionKey; person: Person };
+    | { kind: 'pro'; key: string }
+    | { kind: 'person'; key: string; person: Person };
 
-  const totalJubilea = people.length;
+  const showProCard = !isPro && people.length >= PRO_CARD_FROM;
 
   const listData: ListItem[] = useMemo(() => {
     const d: ListItem[] = [];
-
-    // today
-    d.push({ kind: 'title', key: 'title:today', text: t(L, 'today') });
-    if (todayList.length === 0) {
-      d.push({ kind: 'empty', key: 'empty:today', text: t(L, 'noneToday') });
-    } else {
-      todayList.forEach(p =>
-        d.push({ kind: 'person', key: `p:today:${p.id}`, section: 'today', person: p })
-      );
+    // "Today" and "This week" only when there is something to show (1.3.0)
+    if (todayList.length > 0) {
+      d.push({ kind: 'title', key: 'title:today', text: t(L, 'today') });
+      todayList.forEach(p => d.push({ kind: 'person', key: `p:today:${p.id}`, person: p }));
     }
-
-    // this week
-    d.push({ kind: 'title', key: 'title:week', text: t(L, 'thisWeek') });
-    if (weekList.length === 0) {
-      d.push({ kind: 'empty', key: 'empty:week', text: t(L, 'noneWeek') });
-    } else {
-      weekList.forEach(p =>
-        d.push({ kind: 'person', key: `p:week:${p.id}`, section: 'week', person: p })
-      );
+    if (weekList.length > 0) {
+      d.push({ kind: 'title', key: 'title:week', text: t(L, 'thisWeek') });
+      weekList.forEach(p => d.push({ kind: 'person', key: `p:week:${p.id}`, person: p }));
     }
+    if (showProCard) d.push({ kind: 'pro', key: 'pro' });
 
-    // everyone
-    d.push({
-      kind: 'title',
-      key: 'title:everyone',
-      text: t(L, 'everyoneWithCount', { count: totalJubilea }),
-    });
+    d.push({ kind: 'title', key: 'title:everyone', text: t(L, 'everyoneWithCount', { count: people.length }) });
     if (filtered.length === 0) {
-      d.push({ kind: 'empty', key: 'empty:everyone', text: t(L, 'noneAll') });
+      d.push({ kind: 'empty', key: 'empty:everyone', text: people.length === 0 ? t(L, 'noneAll') : t(L, 'noResults') });
     } else {
-      filtered.forEach(p =>
-        d.push({ kind: 'person', key: `p:all:${p.id}`, section: 'everyone', person: p })
-      );
+      filtered.forEach(p => d.push({ kind: 'person', key: `p:all:${p.id}`, person: p }));
     }
-
     return d;
-  }, [L, todayList, weekList, filtered, totalJubilea]);
+  }, [L, todayList, weekList, filtered, people.length, showProCard]);
 
   const renderItem = useCallback(({ item }: ListRenderItemInfo<ListItem>) => {
-    if (item.kind === 'title') return <Text style={styles.h2}>{item.text}</Text>;
+    if (item.kind === 'title') return <Text style={styles.sectionTitle} accessibilityRole="header">{item.text}</Text>;
     if (item.kind === 'empty') return <Text style={styles.empty}>{item.text}</Text>;
+    if (item.kind === 'pro') return <ProCard L={L} left={FREE_LIMIT - people.length} C={C} onPress={openPaywall} />;
+    return <PersonRow p={item.person} L={L} now={nowDate} C={C} onEdit={startEdit} onDelete={confirmDelete} />;
+    // openPaywall is a plain function that only reads refs/state setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [L, styles, C, startEdit, confirmDelete, nowDate, people.length]);
 
-    // person
-    const p = item.person;
-    const showShareTodayBirthday =
-      item.section === 'today' && (p.type === 'birthday' || p.type === 'anniversary');
+  const getItemType = useCallback((item: ListItem) => (item.kind === 'person' ? 'row' : item.kind), []);
 
-    return (
-      <PersonRow
-        p={p}
-        mode={item.section === 'today' ? 'current' : 'upcoming'}
-        L={L}
-        now={nowDate}
-        styles={styles}
-        showShareTodayBirthday={showShareTodayBirthday}
-        onEdit={startEdit}
-        onDelete={confirmDelete}
-      />
-    );
-  }, [L, styles, startEdit, confirmDelete, nowDate]);
-
-  // Helps FlashList optimize rendering by specifying item types
-  const getItemType = useCallback((item: ListItem) => (
-    item.kind === 'person' ? 'row' : item.kind
-  ), []);
-  
-  const weekdayAbbr = Array.isArray(WEEKDAY_ABBR[L]) ? WEEKDAY_ABBR[L] : WEEKDAY_ABBR['en'];
+  const editingIsNew = !!editingPerson && !people.some(p => p.id === editingPerson.id);
+  const sameDayTime = `${String(settings.sameDayHour).padStart(2, '0')}:${String(settings.sameDayMinute).padStart(2, '0')}`;
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ExpoStatusBar style={effectiveTheme === 'light' ? 'dark' : 'light'}/>
 
-      {/* Titel */}
-      <View style={styles.topBar}>
-        <View style={styles.titleRow}>
-          <Image source={require('../assets/images/icon-birthday.png')} style={styles.titleIcon} resizeMode="contain" />
-          <Text style={styles.h1}>{t(L, 'title')}</Text>
-        </View>
+      {/* Header: title + settings gear */}
+      <View style={styles.header}>
+        <Text style={styles.h1} accessibilityRole="header">{t(L, 'headerTitle')}</Text>
+        <Pressable
+          onPress={() => setSettingsOpen(true)}
+          style={({ pressed }) => [styles.gearBtn, { opacity: pressed ? 0.6 : 1 }]}
+          accessibilityRole="button"
+          accessibilityLabel={t(L, 'settingsA11y')}
+          hitSlop={6}
+        >
+          <Ionicons name="settings-outline" size={22} color={C.text} />
+        </Pressable>
       </View>
 
-      {/* Build list with Flashlist for speed in app */}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <FlashList<ListItem>
           data={listData}
           renderItem={renderItem}
           keyExtractor={(it) => it.key}
           getItemType={getItemType}
-          contentContainerStyle={{ paddingBottom: 120 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           ListHeaderComponent={
             <View style={styles.filterBar}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  backgroundColor: C.inputBg,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: C.inputBorder,
-                }}
-              >
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={18} color={C.placeholder} />
                 <TextInput
                   placeholder={t(L, 'search')}
                   placeholderTextColor={C.placeholder}
                   value={settings.search}
                   onChangeText={(v) => setSettings((s) => ({ ...s, search: v }))}
-                  style={{
-                    flex: 1,
-                    paddingHorizontal: 12,
-                    paddingVertical: 10,
-                    color: C.text,
-                  }}
+                  style={styles.searchField}
+                  accessibilityLabel={t(L, 'search')}
+                  returnKeyType="search"
                 />
                 {settings.search.length > 0 && (
-                  <TouchableOpacity
+                  <Pressable
                     onPress={() => setSettings((s) => ({ ...s, search: '' }))}
-                    style={{ paddingHorizontal: 8 }}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(L, 'cancel')}
                   >
                     <Ionicons name="close-circle" size={20} color={C.textMuted} />
-                  </TouchableOpacity>
+                  </Pressable>
                 )}
               </View>
 
-              {/* Filter pills */}
               <View style={styles.filterRow}>
                 {(['all', 'birthday', 'anniversary', 'other'] as const).map((ft) => (
                   <Pill
                     key={ft}
+                    small
                     active={settings.filterType === ft}
                     onPress={() => setSettings((s) => ({ ...s, filterType: ft }))}
                     styles={styles}
@@ -652,331 +624,64 @@ export default function Index() {
                   </Pill>
                 ))}
               </View>
-
-              {/* Sort pills */}
-              <View style={styles.filterRow}>
-                <Text style={styles.filterLabel}>{t(L, 'sortBy')}</Text>
-                {(['next', 'name'] as const).map((sm) => (
-                  <Pill
-                    key={sm}
-                    small
-                    active={settings.sortMode === sm}
-                    onPress={() => setSettings((s) => ({ ...s, sortMode: sm }))}
-                    styles={styles}
-                  >
-                    {sm === 'next' ? t(L, 'next') : t(L, 'nameSort')}
-                  </Pill>
-                ))}
-              </View>
             </View>
           }
         />
       </KeyboardAvoidingView>
 
-      {/* Bottombar buttons */}
-      <View style={styles.bottomBar}>
-        <View style={styles.bottomActions}>
-          <TouchableOpacity style={[styles.bottomBtn, styles.bottomBtnAccent]} onPress={startAdd}>
-            <Ionicons name="person-add" size={22} color={effectiveTheme === 'light' ? 'white' : 'white'} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.bottomBtn} onPress={onExport}>
-            <Feather name="download" size={20} color={effectiveTheme === 'light' ? '#16a34a' : 'white'} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.bottomBtn} onPress={onImport}>
-            <Feather name="upload" size={20} color={effectiveTheme === 'light' ? '#16a34a' : 'white'} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.bottomBtn} onPress={() => setSettingsOpen(true)}>
-            <Ionicons name="settings-outline" size={22} color={effectiveTheme === 'light' ? '#16a34a' : 'white'} />
-          </TouchableOpacity>
-        </View>
-
-        {/* small row with coffee-link */}
-        {!isPro && (
-          <Text
-            style={styles.footerLink}
-            onPress={openPaywall}
-            accessibilityRole="link"
-          >
-            {t(L, 'limitBanner', { limit: FREE_LIMIT })} — {t(L, 'upgradeCta')}
-          </Text>
-        )}
-      </View>
-
-      {/* Add/Edit Modal */}
-      <Modal visible={editingPerson !== null} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setEditingPerson(null)}>
-        <BlurView intensity={90} tint={effectiveTheme === 'light' ? 'light' : 'dark'} style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.h3}>{t(L, editingPerson && people.find(p => p.id === editingPerson.id) ? 'edit' : 'addPerson')}</Text>
-
-            <Text style={styles.inputLabel}>{t(L, 'nameLabel')}</Text>
-            <TextInput value={editingPerson?.name} onChangeText={v => setEditingPerson(e => e ? { ...e, name: v } : e)} style={styles.input} />
-
-            <Text style={styles.inputLabel}>{t(L, 'typeLabel')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              {(['birthday', 'anniversary', 'other'] as const).map(tp => (
-                <Pill
-                  key={tp}
-                  active={editingPerson?.type === tp}
-                  onPress={() => setEditingPerson(e => e ? { ...e, type: tp } : e)}
-                  styles={styles}
-                >
-                  {t(L, tp)}
-                </Pill>
-              ))}
-            </View>
-
-            {editingPerson?.type === 'other' && (
-              <>
-                <Text style={styles.inputLabel}>{t(L, 'labelLabel')}</Text>
-                <TextInput value={editingPerson?.label} onChangeText={v => setEditingPerson(e => e ? { ...e, label: v } : e)} style={styles.input} />
-              </>
-            )}
-
-            <Text style={styles.inputLabel}>{t(L, 'dateLabel')}</Text>
-            <DatePickerField
-              valueISO={editingPerson?.dateISO ?? toISODateLocal(new Date())}
-              onChange={iso => setEditingPerson(e => e ? { ...e, dateISO: iso } : e)}
-              styles={styles}
-              C={C}
-              themeVariant={effectiveTheme}
-              L={L}
-            />
-
-            <View style={[styles.settingRow, { marginTop: 12 }]}>
-              <Text style={styles.settingLabel}>{t(L, 'sameDay')}</Text>
-              <Pressable onPress={() => setEditingPerson(e => e ? { ...e, sameDayReminder: !e.sameDayReminder } : e)} style={[styles.switchBtn, editingPerson?.sameDayReminder && styles.switchOn]}>
-                <View style={[styles.switchDot, editingPerson?.sameDayReminder && styles.switchDotOn]} />
-              </Pressable>
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-              <TouchableOpacity style={[styles.bottomBtn, { flex: 1 }]} onPress={() => setEditingPerson(null)}>
-                <Text style={styles.bottomBtnText}>{t(L, 'cancel')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.bottomBtn, { flex: 1, backgroundColor: C.accent, borderColor: C.accent }]} onPress={saveEditing}>
-                <Text style={[styles.bottomBtnText, { fontWeight: '800', color: 'white' }]}>{t(L, 'save')}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </BlurView>
-      </Modal>
-
-      {/* Settings Modal */}
-      <Modal
-        visible={settingsOpen}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setSettingsOpen(false)}
-        onDismiss={onSettingsDismissed}
+      {/* Add button (FAB), above the home indicator */}
+      <Pressable
+        onPress={startAdd}
+        style={({ pressed }) => [styles.fab, { bottom: insets.bottom + 20, transform: [{ scale: pressed ? 0.95 : 1 }] }]}
+        accessibilityRole="button"
+        accessibilityLabel={t(L, 'addPersonA11y')}
       >
-        <BlurView intensity={90} tint={effectiveTheme === 'light' ? 'light' : 'dark'} style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.h3}>{t(L, 'settings')}</Text>
+        <Ionicons name="add" size={32} color={ON_ACCENT} />
+      </Pressable>
 
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>{t(L, 'weeklySummary')}</Text>
-              <Pressable onPress={() => setSettings(s => ({ ...s, weeklySummaryEnabled: !s.weeklySummaryEnabled }))} style={[styles.switchBtn, settings.weeklySummaryEnabled && styles.switchOn]}>
-                <View style={[styles.switchDot, settings.weeklySummaryEnabled && styles.switchDotOn]} />
-              </Pressable>
-            </View>
+      <PersonSheet
+        person={editingPerson}
+        isNew={editingIsNew}
+        onChange={(update) => setEditingPerson(e => (e ? update(e) : e))}
+        onSave={saveEditing}
+        onCancel={() => setEditingPerson(null)}
+        onDelete={confirmDelete}
+        sameDayTime={sameDayTime}
+        L={L}
+        styles={styles}
+        C={C}
+        themeVariant={effectiveTheme}
+      />
 
-            <View style={styles.weekdaySection}>
-              <Text style={styles.settingLabel}>{t(L, 'weekday')}</Text>
+      {settingsOpen && (
+        <SettingsPage
+          settings={settings}
+          setSettings={setSettings}
+          peopleCount={people.length}
+          isPro={isPro}
+          rcUserId={rcUserId}
+          restoring={restoring}
+          onClose={closeSettings}
+          onExport={onExport}
+          onImport={onImport}
+          onPaywall={openPaywall}
+          onRestore={restorePurchases}
+          styles={styles}
+          C={C}
+          themeVariant={effectiveTheme}
+        />
+      )}
 
-              <View style={styles.weekdayRow}>
-                {weekdayAbbr.map((label: string, idx: number) => {
-                  const dayValue = idx + 1;
-                  const active = settings.weeklySummaryWeekday === dayValue;
-                  return (
-                    <Pressable
-                      key={label}
-                      onPress={() => setSettings(s => ({ ...s, weeklySummaryWeekday: dayValue }))}
-                      style={[
-                        styles.weekdayCell,
-                        {
-                          borderColor: active ? C.pillActiveBorder : C.pillBorder,
-                          backgroundColor: active ? C.pillActiveBg : C.pillBg,
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${t(L, 'weekday')} ${label}`}
-                    >
-                      <Text
-                        style={[
-                          styles.weekdayCellText,
-                          { color: active ? C.text : C.textDim },
-                        ]}
-                        numberOfLines={1}
-                        allowFontScaling={false}
-                      >
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>{t(L, 'time')}</Text>
-              <TimePickerButton hour={settings.weeklySummaryHour} minute={settings.weeklySummaryMinute} onChange={(h, m) => setSettings(s => ({ ...s, weeklySummaryHour: h, weeklySummaryMinute: m }))} 
-                styles={styles}
-                C={C}
-                themeVariant={effectiveTheme}
-                L={L}
-              />
-            </View>
-
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>{t(L, 'daytime')}</Text>
-              <TimePickerButton hour={settings.sameDayHour} minute={settings.sameDayMinute} onChange={(h, m) => setSettings(s => ({ ...s, sameDayHour: h, sameDayMinute: m }))} 
-                styles={styles}
-                C={C}   
-                themeVariant={effectiveTheme}
-                L={L}
-              />
-            </View>
-
-            {/* Language */}
-            <View style={[styles.settingRow, { flexDirection: 'column', alignItems: 'flex-start' }]}>
-              <Text style={styles.settingLabel}>{t(L, 'language')}</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
-                {(['nl', 'en', 'de', 'es', 'pt', 'fr', 'it'] as const).map(code => (
-                  <Pill
-                    key={code}
-                    active={L === code}
-                    onPress={() => setSettings(s => ({ ...s, locale: code }))}
-                    styles={styles}
-                  >
-                    {t(L, code)}
-                  </Pill>
-                ))}
-              </View>
-            </View>
-
-            {/* Theme */}
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>{t(L, 'theme')}</Text>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Pill active={settings.themeMode === 'system'} onPress={() => setSettings(s => ({ ...s, themeMode: 'system' }))} styles={styles}>{t(L, 'themeSystem')}</Pill>
-                <Pill active={settings.themeMode === 'dark'} onPress={() => setSettings(s => ({ ...s, themeMode: 'dark' }))} styles={styles}>{t(L, 'themeDark')}</Pill>
-                <Pill active={settings.themeMode === 'light'} onPress={() => setSettings(s => ({ ...s, themeMode: 'light' }))} styles={styles}>{t(L, 'themeLight')}</Pill>
-              </View>
-            </View>
-                
-            {/* App / Legal */}
-            <View style={{ marginTop: 18 }}>
-              <Text style={styles.settingLabel}> </Text>
-
-              <TouchableOpacity
-                style={styles.settingsLinkBtn}
-                onPress={openInfoFromSettings}
-                accessibilityRole="button"
-              >
-                <Text style={styles.settingsLinkText}>{t(L, 'aboutApp')}</Text>
-                <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.settingsLinkBtn}
-                onPress={() => Linking.openURL(STR[L].privacyUrl)}
-                accessibilityRole="link"
-              >
-                <Text style={styles.settingsLinkText}>{t(L, 'privacyPolicy')}</Text>
-                <Ionicons name="open-outline" size={18} color={C.textMuted} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.settingsLinkBtn}
-                onPress={() => Linking.openURL(STR[L].termsUrl)}
-                accessibilityRole="link"
-              >
-                <Text style={styles.settingsLinkText}>{t(L, 'termsAndConditions')}</Text>
-                <Ionicons name="open-outline" size={18} color={C.textMuted} />
-              </TouchableOpacity>
-
-              <Text style={{ color: C.textMuted, marginTop: 10 }}>
-                {t(L, 'version')}: {appVersion}
-              </Text>
-            </View>
-    
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-              <TouchableOpacity style={[styles.bottomBtn, { flex: 1 }]} onPress={() => setSettingsOpen(false)}>
-                <Text style={styles.bottomBtnText}>{t(L, 'close')}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </BlurView>
-      </Modal>
-
-      {/* Info Modal */}
-      <Modal visible={infoOpen} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setInfoOpen(false)}>
-        <BlurView intensity={90} tint={effectiveTheme === 'light' ? 'light' : 'dark'} style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.h3}>{t(L, 'aboutApp')}</Text>
-            <Text style={{ color: C.text, marginBottom: 8 }}>{t(L, 'aboutAppText')}</Text>
-            <Pressable onPress={() => Linking.openURL(STR[L].websiteUrl)}>
-              <Text style={{ color: C.link, marginBottom: 8 }}>{t(L, 'website')}: {STR[L].websiteUrl}</Text>
-            </Pressable>
-            <Text style={{ color: C.link, marginBottom: 8 }}>{t(L, 'version')}: {appVersion}</Text>
-            <Text style={{ color: C.text, marginBottom: 8, fontWeight: '700' }}>
-              {isPro ? t(L, 'proActive') : t(L, 'freeVersion')}
-            </Text>
-            {!!rcUserId && (
-              <Text selectable style={{ color: C.textMuted, fontSize: 11, marginBottom: 8 }}>
-                {t(L, 'customerId')}: {rcUserId}
-              </Text>
-            )}
-            {!isPro && (
-              <Text style={{ color: C.text, marginBottom: 8 }}>
-                {t(L, 'infoLimitBlurb', { limit: FREE_LIMIT })}
-              </Text>
-            )}
-            {/* row 1: Get Pro (if not-pro) + Close */}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-              {!isPro && (
-                <TouchableOpacity
-                  style={[styles.bottomBtn, styles.bottomBtnAccent, { flex: 1 }]}
-                  onPress={openPaywall}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.bottomBtnText, { color: 'white' }]}>
-                    {t(L, 'upgradeCta')}
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={[styles.bottomBtn, { flex: 1 }]}
-                onPress={() => setInfoOpen(false)}
-                accessibilityRole="button"
-              >
-                <Text style={styles.bottomBtnText}>{t(L, 'close')}</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* row 2: Restore purchases (always visible – Apple requirement) */}
-            {/* NB: bottomBtn has flex:1, which collapses to zero height in this vertical
-                layout (the label became invisible). flex:0 lets the button size to its text. */}
-            <TouchableOpacity
-              style={[
-                styles.bottomBtn,
-                { flex: 0, flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 8, paddingVertical: 12, opacity: restoring ? 0.5 : 1 },
-              ]}
-              onPress={restorePurchases}
-              disabled={restoring}
-              accessibilityRole="button"
-              accessibilityLabel={t(L, 'restorePurchases')}
-            >
-              <Ionicons name="refresh" size={18} color={C.text} />
-              <Text style={styles.bottomBtnText}>{t(L, 'restorePurchases')}</Text>
-            </TouchableOpacity>
-
-          </View>
-        </BlurView>
-      </Modal>
-
+      {showOnboarding && (
+        <Onboarding
+          settings={settings}
+          setSettings={setSettings}
+          requestPermission={requestNotifPermission}
+          onFinish={finishOnboarding}
+          styles={styles}
+          C={C}
+        />
+      )}
     </SafeAreaView>
   );
 }

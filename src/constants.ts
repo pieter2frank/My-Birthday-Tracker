@@ -15,4 +15,4 @@ export const RC_API_KEY_IOS = 'appl_uWziFqKOiDZkDhYjoleAvinYjkl';
 export const RC_API_KEY_ANDROID = 'goog_QxJqDyJvGIlTJAfIfrCxYMwAyjd';
 export const RC_API_KEY = Platform.OS === 'ios' ? RC_API_KEY_IOS : RC_API_KEY_ANDROID;
 
-export const appVersion = Application?.nativeApplicationVersion ?? '1.0.0';
+export const appVersion = Application?.nativeApplicationVersion ?? '1.0.0';export const PRO_CARD_FROM = 15; // free users see the Pro card in the list from this many people on

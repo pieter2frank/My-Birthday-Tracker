@@ -13,6 +13,8 @@ export type Person = {
   dateISO: string; // YYYY-MM-DD
   label?: string;
   sameDayReminder?: boolean;
+  // Day and month are known, the year is not (dateISO then holds the placeholder year 2000). No age is shown.
+  yearUnknown?: boolean;
 };
 export type SortMode = 'next' | 'name';
 export type FilterType = 'all' | EventType;
@@ -30,6 +32,10 @@ export type Settings = {
   filterType: FilterType;
   sortMode: SortMode;
   themeMode: 'system' | 'dark' | 'light';
+  // First-start flow (1.3.0) finished or skipped. Missing for users from before 1.3.0.
+  onboardingDone?: boolean;
+  // Local date (YYYY-MM-DD) of the last CSV export, shown in Settings › Back-up.
+  lastBackupISO?: string;
 };
 
 export type UpcomingItem = {

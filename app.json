@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Birthday Tracker",
     "slug": "birthday-reminder",
-    "version": "1.2.17",
+    "version": "1.2.18",
     "orientation": "portrait",
     "icon": "./assets/images/icon-mbt2.png",
     "scheme": "birthdayreminder",
@@ -12,12 +12,10 @@
       "resizeMode": "contain",
       "backgroundColor": "#0f172a"
     },
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.mybirthdaytracker",
-      "jsEngine": "hermes",
-      "buildNumber": "1217",
+      "buildNumber": "1218",
       "splash": {
         "image": "./assets/images/splash_icon_ios.png",
         "resizeMode": "contain",
@@ -39,10 +37,8 @@
       "blockedPermissions": [
         "com.google.android.gms.permission.AD_ID"
       ],
-      "edgeToEdgeEnabled": true,
       "package": "com.pieter2frank.birthdayreminder",
-      "versionCode": 1217,
-      "jsEngine": "hermes",
+      "versionCode": 1218,
       "splash": {
         "image": "./assets/images/splash_icon_android.png",
         "resizeMode": "contain",
@@ -59,15 +55,9 @@
         "expo-build-properties",
         {
           "android": {
-            "newArchEnabled": true,
             "enableProguardInReleaseBuilds": true,
             "enableShrinkResources": true,
-            "enableMinifyInReleaseBuilds": true,
-            "kotlinVersion": "2.2.20",
-            "ndkVersion": "27.0.12077973"
-          },
-          "ios": {
-            "newArchEnabled": true
+            "enableMinifyInReleaseBuilds": true
           }
         }
       ],

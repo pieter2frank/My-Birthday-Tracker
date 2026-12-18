@@ -9,25 +9,41 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      }
+      },
+      "ios": {
+        "image": "sdk-58"
+      },
+      "node": "22.20.0"
     },
     "preview": {
       "distribution": "store",
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "ios": {
+        "image": "sdk-58"
+      },
+      "node": "22.20.0"
     },
     "preview-apk": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      }
+      },
+      "ios": {
+        "image": "sdk-58"
+      },
+      "node": "22.20.0"
     },
     "production": {
       "distribution": "store",
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "ios": {
+        "image": "sdk-58"
+      },
+      "node": "22.20.0"
     },
     "internal": {
       "extends": "preview-apk"

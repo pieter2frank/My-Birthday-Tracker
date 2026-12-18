@@ -7,6 +7,7 @@ import {
   startOfDay
 } from 'date-fns';
 import { BlurView } from 'expo-blur';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { getLocales } from 'expo-localization';
 import { File, Paths } from 'expo-file-system';
@@ -22,7 +23,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   Text,
   TextInput,
   TouchableOpacity,
@@ -587,7 +587,7 @@ export default function Index() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ExpoStatusBar style={effectiveTheme === 'light' ? 'dark' : 'light'} backgroundColor={C.bg}/>
+      <ExpoStatusBar style={effectiveTheme === 'light' ? 'dark' : 'light'}/>
 
       {/* Titel */}
       <View style={styles.topBar}>

@@ -1,5 +1,8 @@
 # Analyse verbeterpunten app – december 2026 (na 1.2.15)
 
+> **Status:** hoofdstuk 1, 2, 3 (behalve Contacten), 4 (behalve "X dagen vooraf") en 5 (behalve
+> Dynamic Type-test) zijn gebouwd in **1.3.0**. Contacten, widget en beoordeling vragen staan voor 1.4.0.
+
 Aanvulling op [SCREENING-2026-12.md](./SCREENING-2026-12.md) (techniek). Dit document gaat over
 wat de gebruiker ziet en voelt. Per punt: wat er nu is, waarom het beter kan, en het voorstel.
 

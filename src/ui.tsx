@@ -124,6 +124,9 @@ export const PersonRow = React.memo(function PersonRow({
         overshootRight={false}
         renderRightActions={renderRightActions}
       >
+        {/* Opaque layer: the swipe actions sit BEHIND the row and must not shine through
+            the semi-transparent card colours. */}
+        <View style={{ backgroundColor: C.bg, borderRadius: 14 }}>
         <Pressable
           onPress={() => onEdit(p)}
           style={({ pressed }) => [
@@ -166,6 +169,7 @@ export const PersonRow = React.memo(function PersonRow({
             </Pressable>
           )}
         </Pressable>
+        </View>
       </ReanimatedSwipeable>
     </View>
   );

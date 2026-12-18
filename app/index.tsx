@@ -585,6 +585,9 @@ export default function Index() {
           keyExtractor={(it) => it.key}
           getItemType={getItemType}
           keyboardShouldPersistTaps="handled"
+          // The list starts empty and fills after loading; keeping the 'visible' item in place
+          // would open the app scrolled down to "Everyone". Always start at the top.
+          maintainVisibleContentPosition={{ disabled: true }}
           contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           ListHeaderComponent={
             <View style={styles.filterBar}>

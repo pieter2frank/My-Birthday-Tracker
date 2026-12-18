@@ -168,6 +168,12 @@ eas submit -p ios --latest
   *scene life cycle* gebruiken; Expo SDK 58 regelt dat zelf (`SceneDelegate` bij prebuild).
 - Minimale iOS-versie is sinds 1.2.18 **iOS 16.4** (was 15.1). Oudere iPhones (iOS 15) krijgen
   de update niet en houden 1.2.17.
+- **"Compatible versions of some pods could not be resolved"** bij *Install pods*: meestal een
+  native pakket dat een pod-versie vraagt die niet (meer) op CocoaPods staat. CocoaPods trunk is
+  sinds december 2026 alleen-lezen; nieuwe SDK's verschijnen vaak alleen nog via Swift Package
+  Manager. Daarom staat RevenueCat vast op **11.1.1** (pod `PurchasesHybridCommon` 20.16.0);
+  versie 12 is SPM-only. Upgrade RevenueCat pas als Expo SPM standaard ondersteunt. Lukt een
+  build daarna nog niet: opnieuw met `eas build -p ios --profile preview --clear-cache`.
 
 ## 7. Release-checklist
 

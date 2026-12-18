@@ -42,7 +42,7 @@ Technische release, geen zichtbare wijzigingen bedoeld. Voorbereiding op de Appl
 
 - Expo SDK 54 → 58, React Native 0.81 → 0.88, React 19.1 → 19.3. Alle Expo-pakketten
   bijgewerkt met `npx expo install --fix`.
-- RevenueCat `react-native-purchases(-ui)` 9 → 12.4 (vereist RN 0.88).
+- RevenueCat `react-native-purchases(-ui)` 9 → 11.1.1 (vast gepind). Versie 12 werkt op iOS alleen nog via Swift Package Manager (geen CocoaPods), wat in Expo 58 nog een preview is; de bijbehorende pod `PurchasesHybridCommon` 21.x staat niet op CocoaPods trunk, waardoor de iOS-build faalde bij "Install pods". Pas naar 12 als Expo SPM standaard ondersteunt.
 - Datumkiezer `@react-native-community/datetimepicker` 8 → 9.
 - iOS-builds met Xcode 27 (`"image": "sdk-58"` in `eas.json`); scene life cycle via Expo.
 - Minimale iOS-versie 15.1 → 16.4.

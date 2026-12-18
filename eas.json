@@ -12,7 +12,8 @@
       },
       "ios": {
         "image": "sdk-58"
-      }
+      },
+      "node": "22.20.0"
     },
     "preview": {
       "distribution": "store",
@@ -21,7 +22,8 @@
       },
       "ios": {
         "image": "sdk-58"
-      }
+      },
+      "node": "22.20.0"
     },
     "preview-apk": {
       "distribution": "internal",
@@ -30,7 +32,8 @@
       },
       "ios": {
         "image": "sdk-58"
-      }
+      },
+      "node": "22.20.0"
     },
     "production": {
       "distribution": "store",
@@ -39,7 +42,8 @@
       },
       "ios": {
         "image": "sdk-58"
-      }
+      },
+      "node": "22.20.0"
     },
     "internal": {
       "extends": "preview-apk"

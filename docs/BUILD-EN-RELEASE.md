@@ -3,6 +3,20 @@
 Alle commando's zijn voor **Windows** (PowerShell, tenzij "cmd" staat) en draai je in de
 projectmap. Benodigd: Node 22 (≥ 22.13) of 24 (≥ 24.3) LTS – Node 20 werkt niet meer met Expo SDK 58, `npm i -g eas-cli` (≥ 16.17.4) en `eas login`.
 
+### Node-versie (sinds 1.2.18)
+
+Expo SDK 58 / React Native 0.88 werken **niet** met Node 20 (`npm install` geeft dan
+`EBADENGINE`-waarschuwingen en builds kunnen mislukken). Controleer en installeer zo nodig:
+
+```powershell
+node -v                                   # moet v22.13+ of v24.3+ zijn
+winget install OpenJS.NodeJS.LTS          # installeert de huidige LTS (Node 24)
+```
+
+Sluit daarna PowerShell en open hem opnieuw, controleer `node -v`, en doe een schone
+installatie (hieronder). De EAS-buildservers gebruiken Node 22.20.0 (`"node"` in `eas.json`);
+`.nvmrc` en `engines` in `package.json` leggen hetzelfde vast.
+
 ## 1. Cache wissen / schone installatie
 
 PowerShell:

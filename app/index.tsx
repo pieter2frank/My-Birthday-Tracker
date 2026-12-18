@@ -37,17 +37,17 @@ import {
   ensureAndroidChannels,
   ensureNotifPerms,
   rescheduleAllNotifications
-} from './notifications';
+} from '../src/notifications';
 
 // locale imports
-import { DatePickerField, PersonRow, Pill, TimePickerButton } from './components';
-import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_PRO_CACHE, K_SETTINGS, RC_API_KEY, appVersion } from './constants';
-import { useDebouncedEffect } from './hooks';
-import { STR, WEEKDAY_ABBR, t } from './i18n';
-import { getJSON, setJSON } from './storage';
-import { THEME, createStyles, type ThemeColors } from './theme';
-import type { Locale, Person, Settings } from './types';
-import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } from './utils';
+import { DatePickerField, PersonRow, Pill, TimePickerButton } from '../src/components';
+import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_PRO_CACHE, K_SETTINGS, RC_API_KEY, appVersion } from '../src/constants';
+import { useDebouncedEffect } from '../src/hooks';
+import { STR, WEEKDAY_ABBR, t } from '../src/i18n';
+import { getJSON, setJSON } from '../src/storage';
+import { THEME, createStyles, type ThemeColors } from '../src/theme';
+import type { Locale, Person, Settings } from '../src/types';
+import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } from '../src/utils';
 // ------------------------------------
 
 // Splash auto-hide 

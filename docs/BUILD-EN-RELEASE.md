@@ -111,8 +111,8 @@ eas build -p ios --profile production
 eas submit -p ios --latest
 ```
 
-- De eerste `eas submit` vraagt om je Apple ID of een App Store Connect API-key en de app;
-  EAS onthoudt dat daarna.
+- `eas.json` bevat `ascAppId` 6755053601 en EAS heeft een App Store Connect API-key; insturen
+  gaat daardoor zonder Apple-login. Certificaat en profiel zijn geldig tot 16-12-2027.
 - Na ±10–30 min staat de build in App Store Connect → **TestFlight**. Exportcompliance wordt
   automatisch beantwoord (`ITSAppUsesNonExemptEncryption: false` in `app.json`).
 - Test via TestFlight op je iPhone (interne testers: direct, zonder review).

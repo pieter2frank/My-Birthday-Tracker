@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Birthday Tracker",
     "slug": "birthday-reminder",
-    "version": "1.2.3",
+    "version": "1.2.17",
     "orientation": "portrait",
     "icon": "./assets/images/icon-mbt2.png",
     "scheme": "birthdayreminder",
@@ -17,7 +17,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.mybirthdaytracker",
       "jsEngine": "hermes",
-      "buildNumber": "123",
+      "buildNumber": "1217",
       "splash": {
         "image": "./assets/images/splash_icon_ios.png",
         "resizeMode": "contain",
@@ -36,9 +36,12 @@
         "SCHEDULE_EXACT_ALARM",
         "POST_NOTIFICATIONS"
       ],
+      "blockedPermissions": [
+        "com.google.android.gms.permission.AD_ID"
+      ],
       "edgeToEdgeEnabled": true,
       "package": "com.pieter2frank.birthdayreminder",
-      "versionCode": 123,
+      "versionCode": 1217,
       "jsEngine": "hermes",
       "splash": {
         "image": "./assets/images/splash_icon_android.png",
@@ -58,7 +61,10 @@
           "android": {
             "newArchEnabled": true,
             "enableProguardInReleaseBuilds": true,
-            "enableShrinkResources": true
+            "enableShrinkResources": true,
+            "enableMinifyInReleaseBuilds": true,
+            "kotlinVersion": "2.2.20",
+            "ndkVersion": "27.0.12077973"
           },
           "ios": {
             "newArchEnabled": true

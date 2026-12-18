@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.2.17 (build 1217) – december 2026
+
+Zie [PRODUCTREVIEW-2026-12.md](./PRODUCTREVIEW-2026-12.md), punten 1–6.
+
+- Fix: bij het opstarten kon de verjaardagslijst (en de instellingen) worden overschreven met een
+  lege lijst. Gegevens worden nu eerst geladen; pas daarna wordt er opgeslagen en ingepland.
+- Fix: de schakelaar *Wekelijkse samenvatting* werkt nu echt.
+- Nieuw: bij een eerste installatie volgt de app de taal van de telefoon.
+- CSV-import: duidelijke foutmelding bij een verkeerd bestand, ongeldige datums worden
+  overgeslagen, Excel-bestanden met BOM werken. CSV-export: ontbrekende "melding op de dag" = aan.
+- Opstarten 1,5 seconde sneller (geen kunstmatige wachttijd meer).
+- Facebook SDK verwijderd en Android-permissie `AD_ID` geblokkeerd: de app stuurt geen gegevens
+  meer naar Facebook. Na deze release de privacylabels (App Store Connect) en Data safety
+  (Play Console) bijwerken: geen advertentie-ID, geen gegevens gedeeld met derden.
+
+## 1.2.16 (build 1216) – december 2026
+
+- Facebook SDK: `advertiserIDCollectionEnabled` uit. De app verzamelt geen advertentie-ID meer,
+  dus geen App Tracking Transparency-melding nodig (voorkomt afwijzing op Apple-richtlijn 5.1.2).
+
+- Fix: knop *Aankopen herstellen* onderaan 'Over deze app' toonde geen tekst (de knop klapte in
+  tot nul hoogte door `flex: 1` in een verticale lay-out). Nu met tekst en icoon.
+
+## 1.2.15 (build 1215) – december 2026
+
+- Fix (iOS): "Over deze app" vanuit Instellingen deed niets en daarna reageerde geen enkele knop
+  meer. Oorzaak: iOS kan geen tweede (naast-gelegen) RN-`<Modal>` tonen terwijl er al één open is;
+  er bleef een onzichtbare modal achter die alle tikken opving. Instellingen sluit nu eerst, daarna
+  opent Info.
+
+## 1.2.14 (build 1214) – december 2026
+
+Bevat alle wijzigingen van 1.2.3 hieronder, plus het lokale werk van 1.2.13:
+- Facebook SDK (react-native-fbsdk-next) toegevoegd.
+- Expo SDK 54 bijgewerkt naar 54.0.29 met bijbehorende pakketten; React Native 0.81.5.
+- Opslag zonder MMKV (alleen AsyncStorage), voor de 16 KB-paginagrootte-eis van Google Play.
+- Nieuwe splash-afbeeldingen; iOS exportcompliance (ITSAppUsesNonExemptEncryption) ingesteld.
+- Pro-cache wordt nu asynchroon geladen, omdat opslag async is.
+
 ## 1.2.3 (build 123) – december 2026
 
 **iPhone**

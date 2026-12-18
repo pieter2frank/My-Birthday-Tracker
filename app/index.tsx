@@ -8,6 +8,7 @@ import {
 } from 'date-fns';
 import { BlurView } from 'expo-blur';
 import * as DocumentPicker from 'expo-document-picker';
+import { getLocales } from 'expo-localization';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as SplashScreen from 'expo-splash-screen';
@@ -43,7 +44,7 @@ import { DatePickerField, PersonRow, Pill, TimePickerButton } from './components
 import { ENTITLEMENT_ID, FREE_LIMIT, K_PEOPLE, K_PRO_CACHE, K_SETTINGS, RC_API_KEY, appVersion } from './constants';
 import { useDebouncedEffect } from './hooks';
 import { STR, WEEKDAY_ABBR, t } from './i18n';
-import { getJSON, getJSONAsync, setJSON } from './storage';
+import { getJSON, setJSON } from './storage';
 import { THEME, createStyles, type ThemeColors } from './theme';
 import type { Locale, Person, Settings } from './types';
 import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } from './utils';
@@ -51,6 +52,17 @@ import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } 
 
 // Splash auto-hide 
 SplashScreen.preventAutoHideAsync().catch(() => { });
+
+const SUPPORTED_LOCALES: Locale[] = ['nl', 'en', 'de', 'es', 'pt', 'fr', 'it'];
+
+// Language of the phone, used when the user has never chosen a language in Settings.
+function deviceLocale(): Locale {
+  try {
+    const code = getLocales()?.[0]?.languageCode?.toLowerCase();
+    if (code && (SUPPORTED_LOCALES as string[]).includes(code)) return code as Locale;
+  } catch { /* fall through */ }
+  return 'en';
+}
 
 // ============== Main ==============
 export default function Index() {
@@ -62,7 +74,7 @@ export default function Index() {
     weeklySummaryMinute: 0,
     sameDayHour: 9,
     sameDayMinute: 0,
-    locale: 'en',
+    locale: deviceLocale(),
     search: '',
     filterType: 'all',
     sortMode: 'next',
@@ -82,14 +94,26 @@ export default function Index() {
   // Pro status. Start from the last known value (cached locally) so a paying user
   // keeps Pro when RevenueCat can't be reached (offline, slow network, store hiccup).
   // RevenueCat remains the source of truth: every CustomerInfo we receive overwrites it.
-  const [isPro, setIsProState] = useState<boolean>(() => getJSON<boolean>(K_PRO_CACHE) === true);
+  // Storage is async (AsyncStorage), so the cached value is loaded in an effect below.
+  const [isPro, setIsProState] = useState<boolean>(false);
   const [rcUserId, setRcUserId] = useState<string>('');
   const rcConfigured = useRef(false);
+  const rcInfoReceived = useRef(false);
+
+  useEffect(() => {
+    getJSON<boolean>(K_PRO_CACHE)
+      .then((cached) => {
+        // Only use the cache if RevenueCat hasn't answered yet.
+        if (!rcInfoReceived.current && cached === true) setIsProState(true);
+      })
+      .catch(() => {});
+  }, []);
 
   const applyCustomerInfo = useCallback((info: CustomerInfo) => {
     const active = !!info.entitlements?.active?.[ENTITLEMENT_ID];
+    rcInfoReceived.current = true;
     setIsProState(active);
-    setJSON(K_PRO_CACHE, active);
+    void setJSON(K_PRO_CACHE, active).catch(() => {});
     return active;
   }, []);
 
@@ -113,28 +137,37 @@ export default function Index() {
     };
   }, []);  
 
+  // True once people + settings have been read from storage. Until then nothing may be
+  // saved or (re)scheduled: the initial state is an EMPTY list with default settings, and
+  // saving that would overwrite the user's data. (Before 1.2.17 the data was only read
+  // after the notification permission prompt, while a 200 ms debounced save of the empty
+  // list was already running – on Android this could wipe the whole list.)
+  const [loaded, setLoaded] = useState(false);
+
   useEffect(() => {
     (async () => {
+      let locale: Locale = settings.locale;
       try {
-        // ✅ ask notificatie-permissions + Android channels
-        await ensureAndroidChannels(settings.locale);
-        await ensureNotifPerms();
-        
-
-        const ps = getJSON<Person[]>(K_PEOPLE) || await getJSONAsync<Person[]>(K_PEOPLE);
+        // 1. Read stored data FIRST.
+        const ps = await getJSON<Person[]>(K_PEOPLE);
+        const st = await getJSON<Partial<Settings>>(K_SETTINGS);
         if (ps) setPeople(ps);
-
-        const st = getJSON<Partial<Settings>>(K_SETTINGS) || await getJSONAsync<Partial<Settings>>(K_SETTINGS);
-        if (st) setSettings(s => ({ ...s, ...st }));
-
-        await new Promise(r => setTimeout(r, 1500));
+        if (st) {
+          setSettings(s => ({ ...s, ...st }));
+          if (st.locale) locale = st.locale;
+        }
       } catch (e) {
         /* no-op */
       } finally {
-        try { 
-          await SplashScreen.hideAsync(); } catch {}
+        setLoaded(true);
+        try { await SplashScreen.hideAsync(); } catch {}
       }
-     
+
+      // 2. Only then: Android channels + notification permission (may show a system dialog).
+      try {
+        await ensureAndroidChannels(locale);
+        await ensureNotifPerms();
+      } catch { /* no-op */ }
     })();
   }, []);
 
@@ -182,8 +215,19 @@ export default function Index() {
 
 
   // Persist
-  useDebouncedEffect(() => setJSON(K_PEOPLE, people), [people], 200);
-  useDebouncedEffect(() => setJSON(K_SETTINGS, settings), [settings], 200);
+  useDebouncedEffect(() => {
+    if (!loaded) return; // never overwrite stored data with the empty initial list
+    void setJSON(K_PEOPLE, people).catch((e) =>
+      console.warn('Persist people failed', String(e))
+    );
+  }, [people, loaded], 200);
+
+  useDebouncedEffect(() => {
+    if (!loaded) return;
+    void setJSON(K_SETTINGS, settings).catch((e) =>
+      console.warn('Persist settings failed', String(e))
+    );
+  }, [settings, loaded], 200);
 
   const notifSig = useMemo(
     () => buildNotificationSignature(settings, people),
@@ -192,12 +236,13 @@ export default function Index() {
 
   // Reschedule notifications on relevant changes (after debounce)
   useEffect(() => {
+    if (!loaded) return; // don't clear/reschedule with the empty initial list
     const t = setTimeout(() => {
       rescheduleAllNotifications(settings, people, L).catch(() => {});
       // eventually: debugScheduledNotifications();
     }, 1500);
     return () => clearTimeout(t);
-  }, [notifSig]);
+  }, [notifSig, loaded]);
 
 
   // Cache: first next occurrence timestamps for all people
@@ -321,6 +366,31 @@ export default function Index() {
     );
   }, [L]);
 
+  // Open "About" from inside Settings.
+  // iOS can only show ONE of our sibling <Modal>s at a time. Opening the Info modal while
+  // the Settings modal is still on screen silently fails, and leaves an invisible native
+  // modal behind that swallows every touch (the whole app looks frozen). So: close
+  // Settings first and open Info once it is fully dismissed (onDismiss is iOS-only;
+  // Android has no such limitation, a short delay is enough there).
+  const pendingInfoAfterSettings = useRef(false);
+  function openInfoFromSettings() {
+    if (Platform.OS === 'ios') {
+      pendingInfoAfterSettings.current = true;
+      setSettingsOpen(false);
+      // fallback in case onDismiss doesn't fire
+      setTimeout(onSettingsDismissed, 800);
+    } else {
+      setSettingsOpen(false);
+      setTimeout(() => setInfoOpen(true), 50);
+    }
+  }
+  function onSettingsDismissed() {
+    if (pendingInfoAfterSettings.current) {
+      pendingInfoAfterSettings.current = false;
+      setInfoOpen(true);
+    }
+  }
+
   // Paywall / purchase functions
   async function openPaywall() {
     // iOS can't present the native RevenueCat paywall on top of one of our RN <Modal>s
@@ -390,46 +460,51 @@ export default function Index() {
 
   // import birthdays from CSV
   async function onImport() {
-    const res = await DocumentPicker.getDocumentAsync({
-      type: ['text/*', 'text/csv', 'application/vnd.ms-excel'],
-      copyToCacheDirectory: true,
-    });
-    if (res.canceled) return;
-
-    const pickedUri = res.assets[0].uri;
-    const file = new File(pickedUri);
-    const text = file.textSync();
-
-    const rows = parseCSV(text);
-
+    let rows: Person[];
     try {
-      // → Check would-be total (unique IDs)
-      const currentIds = new Set(people.map(p => p.id));
-      const newIds = new Set(rows.map(p => p.id));
-      const wouldTotal = new Set([...currentIds, ...newIds]).size;
-
-      if (!isPro && wouldTotal > FREE_LIMIT) {
-        Alert.alert(
-          t(L, 'importLimitTitle'),
-          t(L, 'importLimitMsg', { wouldTotal, limit: FREE_LIMIT }),
-          [
-            { text: t(L, 'upgradeCta'), onPress: openPaywall },
-            { text: t(L, 'cancel'), style: 'cancel' }
-          ]
-        );
-        return;
-      }
-
-      setPeople(prev => {
-        const map = new Map<string, Person>();
-        prev.forEach(p => map.set(p.id, p));
-        rows.forEach(p => map.set(p.id, p));
-        return Array.from(map.values());
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['text/*', 'text/csv', 'application/vnd.ms-excel'],
+        copyToCacheDirectory: true,
       });
-      Alert.alert(t(L, 'csvImported'));
+      if (res.canceled) return;
+
+      const file = new File(res.assets[0].uri);
+      rows = parseCSV(file.textSync());
     } catch (e: any) {
-      Alert.alert(e?.message === 'BAD_HEADER' ? t(L, 'csvHeaderInvalid') : String(e));
+      // Unreadable file or wrong header: always tell the user (used to fail silently).
+      Alert.alert(e?.message === 'BAD_HEADER' ? t(L, 'csvHeaderInvalid') : t(L, 'csvImportFailed'));
+      return;
     }
+    if (rows.length === 0) {
+      Alert.alert(t(L, 'csvImportFailed'));
+      return;
+    }
+
+    // → Check would-be total (unique IDs)
+    const currentIds = new Set(people.map(p => p.id));
+    const newIds = new Set(rows.map(p => p.id));
+    const wouldTotal = new Set([...currentIds, ...newIds]).size;
+
+    if (!isPro && wouldTotal > FREE_LIMIT) {
+      Alert.alert(
+        t(L, 'importLimitTitle'),
+        t(L, 'importLimitMsg', { wouldTotal, limit: FREE_LIMIT }),
+        [
+          { text: t(L, 'upgradeCta'), onPress: openPaywall },
+          { text: t(L, 'cancel'), style: 'cancel' }
+        ]
+      );
+      return;
+    }
+
+    setPeople(prev => {
+      const map = new Map<string, Person>();
+      prev.forEach(p => map.set(p.id, p));
+      rows.forEach(p => map.set(p.id, p));
+      return Array.from(map.values());
+    });
+
+    Alert.alert(t(L, 'csvImported'));
   }
 
   type SectionKey = 'today' | 'week' | 'everyone';
@@ -512,7 +587,7 @@ export default function Index() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ExpoStatusBar style={effectiveTheme === 'light' ? 'dark' : 'light'} />
+      <ExpoStatusBar style={effectiveTheme === 'light' ? 'dark' : 'light'} backgroundColor={C.bg}/>
 
       {/* Titel */}
       <View style={styles.topBar}>
@@ -613,9 +688,6 @@ export default function Index() {
           <TouchableOpacity style={styles.bottomBtn} onPress={() => setSettingsOpen(true)}>
             <Ionicons name="settings-outline" size={22} color={effectiveTheme === 'light' ? '#16a34a' : 'white'} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.bottomBtn} onPress={() => setInfoOpen(true)}>
-            <Ionicons name="information-circle-outline" size={22} color={effectiveTheme === 'light' ? '#16a34a' : 'white'} />
-          </TouchableOpacity>
         </View>
 
         {/* small row with coffee-link */}
@@ -690,7 +762,14 @@ export default function Index() {
       </Modal>
 
       {/* Settings Modal */}
-      <Modal visible={settingsOpen} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setSettingsOpen(false)}>
+      <Modal
+        visible={settingsOpen}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setSettingsOpen(false)}
+        onDismiss={onSettingsDismissed}
+      >
         <BlurView intensity={90} tint={effectiveTheme === 'light' ? 'light' : 'dark'} style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={styles.h3}>{t(L, 'settings')}</Text>
@@ -785,7 +864,43 @@ export default function Index() {
                 <Pill active={settings.themeMode === 'light'} onPress={() => setSettings(s => ({ ...s, themeMode: 'light' }))} styles={styles}>{t(L, 'themeLight')}</Pill>
               </View>
             </View>
+                
+            {/* App / Legal */}
+            <View style={{ marginTop: 18 }}>
+              <Text style={styles.settingLabel}> </Text>
 
+              <TouchableOpacity
+                style={styles.settingsLinkBtn}
+                onPress={openInfoFromSettings}
+                accessibilityRole="button"
+              >
+                <Text style={styles.settingsLinkText}>{t(L, 'aboutApp')}</Text>
+                <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.settingsLinkBtn}
+                onPress={() => Linking.openURL(STR[L].privacyUrl)}
+                accessibilityRole="link"
+              >
+                <Text style={styles.settingsLinkText}>{t(L, 'privacyPolicy')}</Text>
+                <Ionicons name="open-outline" size={18} color={C.textMuted} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.settingsLinkBtn}
+                onPress={() => Linking.openURL(STR[L].termsUrl)}
+                accessibilityRole="link"
+              >
+                <Text style={styles.settingsLinkText}>{t(L, 'termsAndConditions')}</Text>
+                <Ionicons name="open-outline" size={18} color={C.textMuted} />
+              </TouchableOpacity>
+
+              <Text style={{ color: C.textMuted, marginTop: 10 }}>
+                {t(L, 'version')}: {appVersion}
+              </Text>
+            </View>
+    
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
               <TouchableOpacity style={[styles.bottomBtn, { flex: 1 }]} onPress={() => setSettingsOpen(false)}>
                 <Text style={styles.bottomBtnText}>{t(L, 'close')}</Text>
@@ -842,12 +957,19 @@ export default function Index() {
             </View>
 
             {/* row 2: Restore purchases (always visible – Apple requirement) */}
+            {/* NB: bottomBtn has flex:1, which collapses to zero height in this vertical
+                layout (the label became invisible). flex:0 lets the button size to its text. */}
             <TouchableOpacity
-              style={[styles.bottomBtn, { marginTop: 8, opacity: restoring ? 0.5 : 1 }]}
+              style={[
+                styles.bottomBtn,
+                { flex: 0, flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 8, paddingVertical: 12, opacity: restoring ? 0.5 : 1 },
+              ]}
               onPress={restorePurchases}
               disabled={restoring}
               accessibilityRole="button"
+              accessibilityLabel={t(L, 'restorePurchases')}
             >
+              <Ionicons name="refresh" size={18} color={C.text} />
               <Text style={styles.bottomBtnText}>{t(L, 'restorePurchases')}</Text>
             </TouchableOpacity>
 

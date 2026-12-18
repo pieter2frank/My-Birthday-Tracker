@@ -6,10 +6,10 @@ Laatst bijgewerkt: december 2026 (versie 1.2.3)
 
 | Onderdeel | Keuze |
 |---|---|
-| Framework | Expo SDK 54 (managed workflow, geen `android/` of `ios/` map in git) |
-| React Native | 0.81, New Architecture aan, Hermes |
+| Framework | Expo SDK 58 (managed workflow, geen `android/` of `ios/` map in git) |
+| React Native | 0.88, React 19.3, New Architecture (verplicht sinds SDK 55), Hermes |
 | Navigatie | expo-router (één scherm: `app/index.tsx`) |
-| Opslag | MMKV (sync), met AsyncStorage als fallback – alles lokaal op het toestel |
+| Opslag | AsyncStorage – alles lokaal op het toestel |
 | Meldingen | expo-notifications, lokaal ingepland (geen server) |
 | Betalingen | RevenueCat (`react-native-purchases` + `react-native-purchases-ui` paywall) |
 | Builds | EAS Build / EAS Submit (Expo-account `fascination`, project `birthday-reminder`) |

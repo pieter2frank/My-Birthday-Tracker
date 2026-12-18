@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.18 (build 1218) – december 2026
+
+Technische release, geen zichtbare wijzigingen bedoeld. Voorbereiding op de Apple-eis van april
+2027 (Xcode 27 / iOS 27 SDK) en basis voor 1.3.0.
+
+- Expo SDK 54 → 58, React Native 0.81 → 0.88, React 19.1 → 19.3. Alle Expo-pakketten
+  bijgewerkt met `npx expo install --fix`.
+- RevenueCat `react-native-purchases(-ui)` 9 → 12.4 (vereist RN 0.88).
+- Datumkiezer `@react-native-community/datetimepicker` 8 → 9.
+- iOS-builds met Xcode 27 (`"image": "sdk-58"` in `eas.json`); scene life cycle via Expo.
+- Minimale iOS-versie 15.1 → 16.4.
+- `app.json`: `newArchEnabled` en `edgeToEdgeEnabled` weg (niet meer instelbaar, altijd aan);
+  vaste Kotlin-/NDK-versies weg (SDK 58 kiest zelf).
+- `SafeAreaView` uit `react-native-safe-area-context` (screening #18).
+- Ongebruikte voorbeeldbestanden uit de Expo-template en `@react-navigation/*`, `expo-symbols`
+  verwijderd (expo-router heeft React Navigation niet meer nodig).
+- Lint werkt weer: ESLint 9 met één flat config (`eslint.config.js`), `.eslintrc.js` weg.
+- Nieuwe regel voor buildnummers vanaf 1.3.0 (1300), zie BUILD-EN-RELEASE.md §4.
+
 ## 1.2.17 (build 1217) – december 2026
 
 Zie [PRODUCTREVIEW-2026-12.md](./PRODUCTREVIEW-2026-12.md), punten 1–6.

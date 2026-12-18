@@ -219,7 +219,7 @@ export function createStyles(C: ThemeColors) {
     bottomBtnText: { color: C.text, fontWeight: '700', textAlign: 'center' },
 
     modalBackdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       justifyContent: 'center',
       padding: 16,
       backgroundColor: 'rgba(0,0,0,0.35)',

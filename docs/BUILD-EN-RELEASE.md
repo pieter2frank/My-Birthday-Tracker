@@ -1,7 +1,7 @@
 # Ontwikkelen, builden en releasen
 
 Alle commando's zijn voor **Windows** (PowerShell, tenzij "cmd" staat) en draai je in de
-projectmap. Benodigd: Node 20 of 22 LTS, `npm i -g eas-cli` (≥ 16.17.4) en `eas login`.
+projectmap. Benodigd: Node 22 (≥ 22.13) of 24 (≥ 24.3) LTS – Node 20 werkt niet meer met Expo SDK 58, `npm i -g eas-cli` (≥ 16.17.4) en `eas login`.
 
 ## 1. Cache wissen / schone installatie
 
@@ -33,7 +33,7 @@ npx expo start -c            # -c = Metro-cache leeg
 npx expo start -c --tunnel   # als je telefoon niet in hetzelfde netwerk zit / QR niet werkt
 ```
 
-De app gebruikt native modules (RevenueCat, MMKV). In **Expo Go** werken die niet volledig;
+De app gebruikt native modules (RevenueCat). In **Expo Go** werken die niet volledig;
 gebruik een development build:
 
 ```powershell
@@ -61,13 +61,19 @@ Voor iOS gaat elke `eas submit` naar **TestFlight**; publiceren doe je in App St
 ## 4. Versienummers ophogen (bij ELKE store-upload)
 
 `eas.json` gebruikt `"appVersionSource": "local"`: de nummers in **`app.json`** zijn leidend.
-Afspraak: buildnummer = versie zonder punten.
+Afspraak: buildnummer = major × 1000 + minor × 100 + patch. Tot en met 1.2.x komt dat neer op
+"versie zonder punten" (1.2.18 → 1218); vanaf 1.3.0 **niet** meer, want `130` is lager dan de al
+geüploade `1218` en dan weigeren de stores de build.
 
-| Veld in `app.json` | Wat | Voorbeeld volgende release |
+| Versie | `ios.buildNumber` | `android.versionCode` |
 |---|---|---|
-| `expo.version` | Zichtbare versie | `1.2.3` → `1.2.4` |
-| `expo.ios.buildNumber` | iOS build (tekst!) | `"123"` → `"124"` |
-| `expo.android.versionCode` | Android build (getal) | `123` → `124` |
+| 1.2.18 | `"1218"` | `1218` |
+| 1.3.0 | `"1300"` | `1300` |
+| 1.3.1 | `"1301"` | `1301` |
+| 1.4.0 | `"1400"` | `1400` |
+
+Velden in `app.json`: `expo.version` (zichtbare versie), `expo.ios.buildNumber` (tekst!) en
+`expo.android.versionCode` (getal).
 
 Zet ook `version` in `package.json` gelijk (alleen administratief).
 Moet je dezelfde versie opnieuw uploaden (bv. na een afgekeurde build)? Verhoog dan alleen
@@ -118,9 +124,12 @@ eas submit -p ios --latest
 - Test via TestFlight op je iPhone (interne testers: direct, zonder review).
 - App Store Connect → *App Store* → **+ Version** (`1.2.3`) → "Wat is er nieuw" invullen →
   build kiezen → **Submit for Review**.
-- Vereiste 2026: builds moeten met Xcode 26 / iOS 26 SDK gemaakt zijn. EAS gebruikt voor SDK 54
-  standaard een Xcode 26-image; mocht de upload toch geweigerd worden, zet in `eas.json` bij het
-  profiel `"ios": { "image": "latest" }`.
+- Vereiste vanaf april 2027: builds met Xcode 27 / iOS 27 SDK. Sinds 1.2.18 (Expo SDK 58) staat
+  in `eas.json` bij elk profiel `"ios": { "image": "sdk-58" }` = Xcode 27.1. Controleer in het
+  buildlog (*Spin up build environment*) dat er Xcode 27 staat. Apps met Xcode 27 moeten de
+  *scene life cycle* gebruiken; Expo SDK 58 regelt dat zelf (`SceneDelegate` bij prebuild).
+- Minimale iOS-versie is sinds 1.2.18 **iOS 16.4** (was 15.1). Oudere iPhones (iOS 15) krijgen
+  de update niet en houden 1.2.17.
 
 ## 7. Release-checklist
 

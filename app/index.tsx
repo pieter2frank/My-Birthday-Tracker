@@ -8,6 +8,7 @@ import {
 } from 'date-fns';
 import { BlurView } from 'expo-blur';
 import * as DocumentPicker from 'expo-document-picker';
+import { getLocales } from 'expo-localization';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as SplashScreen from 'expo-splash-screen';
@@ -52,6 +53,17 @@ import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } 
 // Splash auto-hide 
 SplashScreen.preventAutoHideAsync().catch(() => { });
 
+const SUPPORTED_LOCALES: Locale[] = ['nl', 'en', 'de', 'es', 'pt', 'fr', 'it'];
+
+// Language of the phone, used when the user has never chosen a language in Settings.
+function deviceLocale(): Locale {
+  try {
+    const code = getLocales()?.[0]?.languageCode?.toLowerCase();
+    if (code && (SUPPORTED_LOCALES as string[]).includes(code)) return code as Locale;
+  } catch { /* fall through */ }
+  return 'en';
+}
+
 // ============== Main ==============
 export default function Index() {
   const [people, setPeople] = useState<Person[]>([]);
@@ -62,7 +74,7 @@ export default function Index() {
     weeklySummaryMinute: 0,
     sameDayHour: 9,
     sameDayMinute: 0,
-    locale: 'en',
+    locale: deviceLocale(),
     search: '',
     filterType: 'all',
     sortMode: 'next',
@@ -125,28 +137,37 @@ export default function Index() {
     };
   }, []);  
 
+  // True once people + settings have been read from storage. Until then nothing may be
+  // saved or (re)scheduled: the initial state is an EMPTY list with default settings, and
+  // saving that would overwrite the user's data. (Before 1.2.17 the data was only read
+  // after the notification permission prompt, while a 200 ms debounced save of the empty
+  // list was already running – on Android this could wipe the whole list.)
+  const [loaded, setLoaded] = useState(false);
+
   useEffect(() => {
     (async () => {
+      let locale: Locale = settings.locale;
       try {
-        // ✅ ask notificatie-permissions + Android channels
-        await ensureAndroidChannels(settings.locale);
-        await ensureNotifPerms();
-        
-
+        // 1. Read stored data FIRST.
         const ps = await getJSON<Person[]>(K_PEOPLE);
-        if (ps) setPeople(ps);
-
         const st = await getJSON<Partial<Settings>>(K_SETTINGS);
-        if (st) setSettings(s => ({ ...s, ...st }));
-
-        await new Promise(r => setTimeout(r, 1500));
+        if (ps) setPeople(ps);
+        if (st) {
+          setSettings(s => ({ ...s, ...st }));
+          if (st.locale) locale = st.locale;
+        }
       } catch (e) {
         /* no-op */
       } finally {
-        try { 
-          await SplashScreen.hideAsync(); } catch {}
+        setLoaded(true);
+        try { await SplashScreen.hideAsync(); } catch {}
       }
-     
+
+      // 2. Only then: Android channels + notification permission (may show a system dialog).
+      try {
+        await ensureAndroidChannels(locale);
+        await ensureNotifPerms();
+      } catch { /* no-op */ }
     })();
   }, []);
 
@@ -195,16 +216,18 @@ export default function Index() {
 
   // Persist
   useDebouncedEffect(() => {
+    if (!loaded) return; // never overwrite stored data with the empty initial list
     void setJSON(K_PEOPLE, people).catch((e) =>
       console.warn('Persist people failed', String(e))
     );
-  }, [people], 200);
+  }, [people, loaded], 200);
 
   useDebouncedEffect(() => {
+    if (!loaded) return;
     void setJSON(K_SETTINGS, settings).catch((e) =>
       console.warn('Persist settings failed', String(e))
     );
-  }, [settings], 200);
+  }, [settings, loaded], 200);
 
   const notifSig = useMemo(
     () => buildNotificationSignature(settings, people),
@@ -213,12 +236,13 @@ export default function Index() {
 
   // Reschedule notifications on relevant changes (after debounce)
   useEffect(() => {
+    if (!loaded) return; // don't clear/reschedule with the empty initial list
     const t = setTimeout(() => {
       rescheduleAllNotifications(settings, people, L).catch(() => {});
       // eventually: debugScheduledNotifications();
     }, 1500);
     return () => clearTimeout(t);
-  }, [notifSig]);
+  }, [notifSig, loaded]);
 
 
   // Cache: first next occurrence timestamps for all people
@@ -436,46 +460,51 @@ export default function Index() {
 
   // import birthdays from CSV
   async function onImport() {
-    const res = await DocumentPicker.getDocumentAsync({
-      type: ['text/*', 'text/csv', 'application/vnd.ms-excel'],
-      copyToCacheDirectory: true,
-    });
-    if (res.canceled) return;
-
-    const pickedUri = res.assets[0].uri;
-    const file = new File(pickedUri);
-    const text = file.textSync();
-
-    const rows = parseCSV(text);
-
+    let rows: Person[];
     try {
-      // → Check would-be total (unique IDs)
-      const currentIds = new Set(people.map(p => p.id));
-      const newIds = new Set(rows.map(p => p.id));
-      const wouldTotal = new Set([...currentIds, ...newIds]).size;
-
-      if (!isPro && wouldTotal > FREE_LIMIT) {
-        Alert.alert(
-          t(L, 'importLimitTitle'),
-          t(L, 'importLimitMsg', { wouldTotal, limit: FREE_LIMIT }),
-          [
-            { text: t(L, 'upgradeCta'), onPress: openPaywall },
-            { text: t(L, 'cancel'), style: 'cancel' }
-          ]
-        );
-        return;
-      }
-
-      setPeople(prev => {
-        const map = new Map<string, Person>();
-        prev.forEach(p => map.set(p.id, p));
-        rows.forEach(p => map.set(p.id, p));
-        return Array.from(map.values());
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['text/*', 'text/csv', 'application/vnd.ms-excel'],
+        copyToCacheDirectory: true,
       });
-      Alert.alert(t(L, 'csvImported'));
+      if (res.canceled) return;
+
+      const file = new File(res.assets[0].uri);
+      rows = parseCSV(file.textSync());
     } catch (e: any) {
-      Alert.alert(e?.message === 'BAD_HEADER' ? t(L, 'csvHeaderInvalid') : String(e));
+      // Unreadable file or wrong header: always tell the user (used to fail silently).
+      Alert.alert(e?.message === 'BAD_HEADER' ? t(L, 'csvHeaderInvalid') : t(L, 'csvImportFailed'));
+      return;
     }
+    if (rows.length === 0) {
+      Alert.alert(t(L, 'csvImportFailed'));
+      return;
+    }
+
+    // → Check would-be total (unique IDs)
+    const currentIds = new Set(people.map(p => p.id));
+    const newIds = new Set(rows.map(p => p.id));
+    const wouldTotal = new Set([...currentIds, ...newIds]).size;
+
+    if (!isPro && wouldTotal > FREE_LIMIT) {
+      Alert.alert(
+        t(L, 'importLimitTitle'),
+        t(L, 'importLimitMsg', { wouldTotal, limit: FREE_LIMIT }),
+        [
+          { text: t(L, 'upgradeCta'), onPress: openPaywall },
+          { text: t(L, 'cancel'), style: 'cancel' }
+        ]
+      );
+      return;
+    }
+
+    setPeople(prev => {
+      const map = new Map<string, Person>();
+      prev.forEach(p => map.set(p.id, p));
+      rows.forEach(p => map.set(p.id, p));
+      return Array.from(map.values());
+    });
+
+    Alert.alert(t(L, 'csvImported'));
   }
 
   type SectionKey = 'today' | 'week' | 'everyone';

@@ -15,7 +15,6 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.mybirthdaytracker",
-      "jsEngine": "hermes",
       "buildNumber": "1218",
       "splash": {
         "image": "./assets/images/splash_icon_ios.png",
@@ -40,7 +39,6 @@
       ],
       "package": "com.pieter2frank.birthdayreminder",
       "versionCode": 1218,
-      "jsEngine": "hermes",
       "splash": {
         "image": "./assets/images/splash_icon_android.png",
         "resizeMode": "contain",

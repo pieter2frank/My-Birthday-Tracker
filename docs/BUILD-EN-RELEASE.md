@@ -72,6 +72,22 @@ Controle op verouderde/conflicterende packages: `npx expo install --check` en `n
 Submit-profielen: `preview` → Play-track **internal**; `production` → Play-track **production**.
 Voor iOS gaat elke `eas submit` naar **TestFlight**; publiceren doe je in App Store Connect.
 
+### "App niet geïnstalleerd" bij een APK (preview-apk)
+
+Staat de app al op je telefoon via de **Play Store**, dan weigert Android een APK uit EAS:
+de Play-versie is ondertekend met de sleutel van Google (Play App Signing), de APK met de
+uploadsleutel van EAS. Android ziet dat als een andere maker. Het ligt dus niet aan de code
+(minSdk 24 / targetSdk 36 is prima voor elke recente Pixel).
+
+Twee manieren om toch te testen:
+
+1. **Aanrader, gegevens blijven bewaard:** bouw met `--profile preview` (AAB) en zet hem met
+   `eas submit -p android --profile preview` op de interne testtrack. Installeer de update via
+   de Play Store (testers-link). Dan is de handtekening gelijk en wordt de app gewoon bijgewerkt.
+2. **Snel, maar gegevens weg:** maak eerst een back-up (*Export*), verwijder de Play-versie,
+   installeer de APK en importeer de back-up. Later weer naar de Play-versie = opnieuw
+   verwijderen.
+
 ## 4. Versienummers ophogen (bij ELKE store-upload)
 
 `eas.json` gebruikt `"appVersionSource": "local"`: de nummers in **`app.json`** zijn leidend.

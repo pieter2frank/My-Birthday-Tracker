@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.3.0 (build 1300) – december 2026
+## 1.3.1 (build 1301) – december 2026
+
+Eerste store-versie van de nieuwe opzet. Build 1300 (als 1.3.0) is alleen intern getest; het
+buildnummer moest omhoog voor een nieuwe upload naar Play.
 
 Nieuwe opzet volgens [ANALYSE-UI-2026-12.md](./ANALYSE-UI-2026-12.md) en de goedgekeurde schetsen.
 

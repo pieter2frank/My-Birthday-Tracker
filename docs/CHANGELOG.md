@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.4.0 (build 1400) – december 2026 – "Pro 2.0"
+
+Bouwt voort op 1.3.1. Nieuwe native module (`expo-contacts`): een nieuwe store-build is nodig,
+geen OTA-update. Pro blijft een **eenmalige aankoop (lifetime)**; gratis blijft 20 personen.
+
+**Nieuw in Pro**
+- **Herinnering vooraf**: per persoon 1, 3, 7 of 14 dagen van tevoren een extra melding
+  ("⏰ Binnenkort"), op dezelfde tijd als de melding op de dag. Standaardwaarde voor nieuwe
+  personen en geïmporteerde contacten in *Instellingen › Meldingen*. Binnen 30 (iOS) / 60
+  (Android) dagen met datum en leeftijd, daarna jaarlijks herhalend. iOS-limiet van 64 bewaakt.
+- **Importeren uit Contacten** (*Instellingen › Automatische back-up › Importeren uit Contacten*):
+  lijst met alle verjaardagen en jubilea uit het adresboek, alles nieuw staat aangevinkt, wie
+  er al in staat is grijs. Telefoonnummer (bij voorkeur mobiel) komt mee. Alleen lezen, de
+  app vraagt geen schrijfrecht (`WRITE_CONTACTS` geblokkeerd).
+- **Automatische back-up** wekelijks of maandelijks, gemaakt bij het openen van de app.
+  iOS: bestand `MyBirthdayTracker-backup.csv` in *Bestanden › Op mijn iPhone › My Birthday
+  Tracker*. Android: in een zelfgekozen map (bv. Downloads of Google Drive). Geen back-up van
+  een lege lijst. Knop "Nu back-up maken".
+- **Felicitatieteksten**: eigen teksten met `{name}` en `{age}`, plus ingebouwde teksten per taal.
+- **Sms en bellen** vanuit het nieuwe felicitatiescherm (als er een telefoonnummer is).
+- **Pro-scherm** vóór de RevenueCat-paywall met het hele pakket en "eenmalige aankoop, geen
+  abonnement". Pro-kaart, limietmelding en Instellingen gaan nu eerst naar dit scherm.
+
+**Voor iedereen**
+- **Confetti** als er vandaag iemand jarig is en je de app opent (niet vaker dan eens per
+  10 minuten, niet bij "beweging verminderen"). Uit te zetten in *Instellingen › Weergave*.
+- **Felicitatiescherm**: de WhatsApp-knop bij een jarige opent een scherm met een bewerkbare
+  tekst, nu mét voornaam. WhatsApp opent direct de chat als er een telefoonnummer is.
+- **Telefoonnummer** (optioneel) bij een persoon.
+- **Back-upherinnering** in de lijst als de laatste back-up ouder is dan 90 dagen (vanaf
+  5 personen); "Later" verbergt hem 30 dagen.
+- Nederlandse en Engelse tekst van "Export mislukt" / "Niets om te exporteren" stonden omgedraaid.
+
+**Techniek**
+- Nieuwe bestanden: `src/messages.ts`, `src/contacts.ts`, `src/backup.ts`, `src/Confetti.tsx`,
+  `src/GreetSheet.tsx`, `src/ProInfo.tsx`, `src/ContactsImport.tsx`, `src/i18n-v140.ts`.
+- `app.json`: plugin `expo-contacts` (toestemmingstekst), `READ_CONTACTS`, iOS
+  `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace` (back-up zichtbaar in Bestanden).
+- `rescheduleAllNotifications(..., isPro)`: herinneringen vooraf alleen met Pro.
+- Tests: herinneringen vooraf, telefoonnummers, teksten, contacten, back-uptiming (25 tests).
+
 ## 1.3.1 (build 1301) – december 2026
 
 Eerste store-versie van de nieuwe opzet. Build 1300 (als 1.3.0) is alleen intern getest; het

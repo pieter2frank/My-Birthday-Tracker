@@ -31,7 +31,15 @@ src/                 Alle overige code (sinds 1.3.0, screening #8)
   ui.tsx             Lijstrij met vegen (PersonRow), Avatar, ProCard, Switch, Section/Row
   SettingsPage.tsx   Instellingen als één pagina (overlay, géén Modal)
   Onboarding.tsx     Eerste start: welkom → uitleg meldingen → toestemming (overlay)
-  PersonSheet.tsx    Toevoegen/bewerken als bottom sheet (RN Modal)
+  PersonSheet.tsx    Toevoegen/bewerken als bottom sheet (RN Modal), incl. herinnering vooraf + telefoon (1.4.0)
+  GreetSheet.tsx     Felicitatiescherm (RN Modal): tekst kiezen, WhatsApp / sms / bellen / delen (1.4.0)
+  ProInfo.tsx        Pro-scherm vóór de RevenueCat-paywall (overlay) (1.4.0)
+  ContactsImport.tsx Verjaardagen kiezen uit Contacten (overlay) (1.4.0)
+  Confetti.tsx       Confetti bij een verjaardag vandaag (reanimated, geen native module) (1.4.0)
+  contacts.ts        Contacten lezen (expo-contacts, nieuwe API) en omzetten naar personen (1.4.0)
+  backup.ts          Automatische back-up + wanneer de back-upherinnering komt (1.4.0)
+  messages.ts        Felicitatieteksten, {name}/{age}, telefoonnummers voor WhatsApp/sms (1.4.0)
+  i18n-v140.ts       Teksten van 1.4.0
   components.tsx     DatePickerField, TimePickerButton (+ iOS bottom sheet), Pill
   notifications.ts   Toestemming, Android-kanalen, inplannen dag-, jaar- en weekmeldingen
   storage.ts         AsyncStorage wrapper (getJSON/setJSON)
@@ -54,8 +62,11 @@ privacy-policy.html  Privacyverklaring (gelinkt vanuit de stores)
 ## Datamodel
 
 ```ts
-Person = { id, name, type: 'birthday'|'anniversary'|'other', dateISO: 'YYYY-MM-DD', label?, sameDayReminder?, yearUnknown? }
-Settings = { …, onboardingDone?, lastBackupISO? }   // nieuw in 1.3.0
+Person = { id, name, type: 'birthday'|'anniversary'|'other', dateISO: 'YYYY-MM-DD', label?, sameDayReminder?, yearUnknown?,
+           daysBefore?, phone?, contactId? }                         // laatste drie: 1.4.0
+Settings = { …, onboardingDone?, lastBackupISO?,                       // 1.3.0
+             defaultDaysBefore?, autoBackup?, backupDirUri?, lastAutoBackupISO?,
+             backupNudgeSnoozeISO?, templates?, confetti? }           // 1.4.0
 ```
 
 - Opslagsleutels: `people.v5`, `settings.v5`, `pro_cache.v1` (laatst bekende Pro-status).
@@ -76,6 +87,9 @@ Settings = { …, onboardingDone?, lastBackupISO? }   // nieuw in 1.3.0
 - Daarna (sinds 1.3.0): een **jaarlijks herhalende** melding per dag (`YEARLY`-trigger, zonder
   leeftijd). Opent iemand de app maandenlang niet, dan komen de meldingen dus toch.
 - Weekoverzicht: 4 (iOS) / 12 (Android) weken vooruit.
+- Herinnering vooraf (1.4.0, alleen Pro): extra melding "⏰ Binnenkort" X dagen ervoor, binnen
+  de horizon met datum, daarna jaarlijks (dag/maand uit een niet-schrikkeljaar; rond 29 feb kan
+  het in een schrikkeljaar een dag schuiven). Deelt het budget hieronder.
 - iOS bewaart maximaal 64 meldingen: weekoverzichten + dagmeldingen + zoveel mogelijk
   jaarlijkse (dichtstbijzijnde eerst). Getest in `src/__tests__/notifications.test.ts`.
 - 29 februari valt in niet-schrikkeljaren op 1 maart (screening #15).

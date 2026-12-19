@@ -3,7 +3,7 @@
 import { FontAwesome, Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React from 'react';
-import { Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { t } from './i18n';
 import type { ThemeColors } from './theme';
@@ -61,6 +61,7 @@ export const PersonRow = React.memo(function PersonRow({
   C,
   onEdit,
   onDelete,
+  onGreet,
 }: {
   p: Person;
   L: Locale;
@@ -68,6 +69,8 @@ export const PersonRow = React.memo(function PersonRow({
   C: ThemeColors;
   onEdit: (p: Person) => void;
   onDelete: (p: Person) => void;
+  // 1.4.0: opens the congratulations sheet (WhatsApp / SMS / call / share).
+  onGreet: (p: Person) => void;
 }) {
   const swipeRef = React.useRef<SwipeableMethods | null>(null);
   const days = daysUntil(p.dateISO, now);
@@ -76,21 +79,6 @@ export const PersonRow = React.memo(function PersonRow({
   const when = whenText(L, days);
   const date = formatDMShort(p.dateISO, L);
   const canShare = isToday && (p.type === 'birthday' || p.type === 'anniversary');
-
-  async function share() {
-    let msg: string;
-    if (p.type === 'birthday') msg = t(L, 'shareBirthdayToday');
-    else if (p.yearUnknown) msg = t(L, 'shareAnniversaryNoYears');
-    else msg = t(L, 'shareAnniversaryToday', ageOn(p.dateISO, now));
-    try {
-      const wa = `whatsapp://send?text=${encodeURIComponent(msg)}`;
-      if (await Linking.canOpenURL(wa)) {
-        await Linking.openURL(wa);
-        return;
-      }
-    } catch { /* fall back to the share sheet */ }
-    await Share.share({ message: msg });
-  }
 
   const renderRightActions = () => (
     <View style={{ flexDirection: 'row' }}>
@@ -163,7 +151,7 @@ export const PersonRow = React.memo(function PersonRow({
           </View>
           {canShare && (
             <Pressable
-              onPress={share}
+              onPress={() => onGreet(p)}
               hitSlop={8}
               style={s.shareBtn}
               accessibilityRole="button"
@@ -194,6 +182,28 @@ export function ProCard({ L, left, C, onPress }: { L: Locale; left: number; C: T
       </View>
       <Text style={{ color: C.link, fontSize: 14, fontWeight: '700' }}>{t(L, 'proCardCta')}</Text>
     </Pressable>
+  );
+}
+
+// ───────────────────────────────────────────────────────────────────────────────
+// 1.4.0: "your last backup is old" card in the list (everyone, from 5 people on).
+export function BackupNudgeCard({ L, C, text, onBackup, onLater }: { L: Locale; C: ThemeColors; text: string; onBackup: () => void; onLater: () => void }) {
+  return (
+    <View style={[s.proCard, { backgroundColor: C.cardBg, borderColor: C.cardBorder }]}>
+      <Ionicons name="cloud-upload-outline" size={22} color={C.link} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>{t(L, 'nudgeTitle')}</Text>
+        <Text style={{ color: C.textDim, fontSize: 12 }}>{text}</Text>
+        <View style={{ flexDirection: 'row', gap: 18, marginTop: 6 }}>
+          <Pressable onPress={onBackup} hitSlop={8} accessibilityRole="button">
+            <Text style={{ color: C.link, fontSize: 14, fontWeight: '700' }}>{t(L, 'nudgeBackupNow')}</Text>
+          </Pressable>
+          <Pressable onPress={onLater} hitSlop={8} accessibilityRole="button">
+            <Text style={{ color: C.textMuted, fontSize: 14 }}>{t(L, 'nudgeLater')}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
   );
 }
 

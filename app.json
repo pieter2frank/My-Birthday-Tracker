@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Birthday Tracker",
     "slug": "birthday-reminder",
-    "version": "1.3.1",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon-mbt2.png",
     "scheme": "birthdayreminder",
@@ -15,14 +15,16 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.mybirthdaytracker",
-      "buildNumber": "1301",
+      "buildNumber": "1400",
       "splash": {
         "image": "./assets/images/splash_icon_ios.png",
         "resizeMode": "contain",
         "backgroundColor": "#0f172a"
       },
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true
       }
     },
     "android": {
@@ -32,13 +34,15 @@
       },
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "READ_CONTACTS"
       ],
       "blockedPermissions": [
-        "com.google.android.gms.permission.AD_ID"
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.WRITE_CONTACTS"
       ],
       "package": "com.pieter2frank.birthdayreminder",
-      "versionCode": 1301,
+      "versionCode": 1400,
       "splash": {
         "image": "./assets/images/splash_icon_android.png",
         "resizeMode": "contain",
@@ -63,7 +67,13 @@
       ],
       "expo-router",
       "expo-localization",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "My Birthday Tracker reads birthdays from your contacts so you can add them to your list. Your contacts never leave your phone."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

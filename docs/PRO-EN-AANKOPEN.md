@@ -1,5 +1,27 @@
 # Pro-versie en in-app aankopen (RevenueCat)
 
+## Pro 2.0 (sinds 1.4.0)
+
+Pro is een **eenmalige aankoop (lifetime)**, bevestigd door de eigenaar in december 2026.
+Product in App Store Connect / Play Console moet dus *Non-Consumable* / eenmalig product zijn.
+
+| Gratis | Pro |
+|---|---|
+| Tot `FREE_LIMIT` (20) personen | Onbeperkt |
+| Melding op de dag, weekoverzicht | + herinnering 1/3/7/14 dagen vooraf |
+| CSV-export/-import, back-upherinnering | + automatische back-up, importeren uit Contacten |
+| Felicitatiescherm met standaardtekst, WhatsApp, delen | + teksten kiezen, eigen teksten, sms, bellen |
+| Confetti | |
+
+- Alle Pro-knoppen openen eerst het eigen **Pro-scherm** (`src/ProInfo.tsx`, overlay-View) en
+  pas daar de RevenueCat-paywall (`openPaywall`).
+- **Te doen in het RevenueCat-dashboard**: de paywall-tekst noemt nog alleen "onbeperkt
+  personen". Pas de paywall (Paywalls-editor) aan met het pakket hierboven en "eenmalige
+  aankoop". Dat kan niet vanuit de code.
+- Pro-status in code: `isPro` (RevenueCat, `pro_cache.v1` alleen als offline-cache).
+  Herinneringen vooraf worden zonder Pro genegeerd bij het inplannen (`daysBeforeOf`), de
+  instelling blijft bewaard: wie Pro herstelt krijgt ze direct terug.
+
 ## Hoe het werkt
 
 - Gratis: maximaal `FREE_LIMIT` = 20 personen/gebeurtenissen (`app/constants.ts`).

@@ -16,6 +16,7 @@ import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -36,7 +37,13 @@ import {
 import { Onboarding, type OnboardingNext } from '../src/Onboarding';
 import { PersonSheet } from '../src/PersonSheet';
 import { SettingsPage } from '../src/SettingsPage';
-import { ON_ACCENT, PersonRow, ProCard, haptic } from '../src/ui';
+import { BackupNudgeCard, ON_ACCENT, PersonRow, ProCard, haptic } from '../src/ui';
+import { autoBackupDue, backupNudgeDue, pickBackupFolder, writeAutoBackup } from '../src/backup';
+import { Confetti } from '../src/Confetti';
+import { type ContactCandidate, toPerson } from '../src/contacts';
+import { ContactsImport } from '../src/ContactsImport';
+import { GreetSheet } from '../src/GreetSheet';
+import { ProInfo } from '../src/ProInfo';
 
 // locale imports
 import { Pill } from '../src/components';
@@ -46,7 +53,7 @@ import { t } from '../src/i18n';
 import { getJSON, setJSON } from '../src/storage';
 import { THEME, createStyles, type ThemeColors } from '../src/theme';
 import type { Locale, Person, Settings } from '../src/types';
-import { CSV_HEADER, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } from '../src/utils';
+import { CSV_HEADER, formatDMY_localized, nextOccurrence, parseCSV, toCSVRow, toISODateLocal, uuid } from '../src/utils';
 // ------------------------------------
 
 // Splash auto-hide 
@@ -244,15 +251,15 @@ export default function Index() {
   }, [settings, loaded], 200);
 
   const notifSig = useMemo(
-    () => buildNotificationSignature(settings, people),
-    [settings, people]
+    () => buildNotificationSignature(settings, people, isPro),
+    [settings, people, isPro]
   );
 
   // Reschedule notifications on relevant changes (after debounce)
   useEffect(() => {
     if (!loaded) return; // don't clear/reschedule with the empty initial list
     const t = setTimeout(() => {
-      rescheduleAllNotifications(settings, people, L).catch(() => {});
+      rescheduleAllNotifications(settings, people, L, isPro).catch(() => {});
       // eventually: debugScheduledNotifications();
     }, 1500);
     return () => clearTimeout(t);
@@ -312,7 +319,7 @@ export default function Index() {
   function startAdd() {
     if (!isPro && people.length >= FREE_LIMIT) {
       Alert.alert(t(L, 'limitReachedTitle'), t(L, 'limitReachedMsg', { limit: FREE_LIMIT }), [
-        { text: t(L, 'upgradeCta'), onPress: openPaywall },
+        { text: t(L, 'upgradeCta'), onPress: openProInfo },
         { text: t(L, 'cancel'), style: 'cancel' }
       ]);
       return;
@@ -322,7 +329,8 @@ export default function Index() {
       name: '',
       type: 'birthday',
       dateISO: toISODateLocal(new Date()),
-      sameDayReminder: true
+      sameDayReminder: true,
+      ...(isPro && settings.defaultDaysBefore ? { daysBefore: settings.defaultDaysBefore } : {}),
     });
   }
 
@@ -339,7 +347,7 @@ export default function Index() {
 
       if (isNew && !isPro && prev.length >= FREE_LIMIT) {
         Alert.alert(t(L, 'limitReachedTitle'), t(L, 'limitReachedMsg', { limit: FREE_LIMIT }), [
-          { text: t(L, 'upgradeCta'), onPress: openPaywall },
+          { text: t(L, 'upgradeCta'), onPress: openProInfo },
           { text: t(L, 'cancel'), style: 'cancel' }
         ]);
         return prev;
@@ -449,6 +457,104 @@ export default function Index() {
     }
   }
 
+
+  // ───────────────────────────── 1.4.0 "Pro 2.0" ─────────────────────────────
+  const [proInfoOpen, setProInfoOpen] = useState(false);
+  const [contactsOpen, setContactsOpen] = useState(false);
+  const [greetPerson, setGreetPerson] = useState<Person | null>(null);
+  const closeProInfo = useCallback(() => setProInfoOpen(false), []);
+  const closeContacts = useCallback(() => setContactsOpen(false), [setContactsOpen]);
+
+  // Pro screen first (what's in it), the native paywall from there.
+  function openProInfo() {
+    setProInfoOpen(true);
+  }
+  async function buyFromProInfo() {
+    await openPaywall();
+    // openPaywall updates isPro; the Pro screen then shows "Pro active".
+  }
+
+  function onContactsImport(picked: ContactCandidate[]) {
+    if (picked.length === 0) return;
+    const added = picked.map(c => toPerson(c, isPro ? settings.defaultDaysBefore : undefined));
+    setPeople(prev => [...prev, ...added]);
+    setContactsOpen(false);
+    haptic('success');
+    Alert.alert(t(L, 'contactsImported', { count: added.length }));
+  }
+
+  // Automatic backup (Pro). Uses refs so the AppState listener always sees current data.
+  const latest = useRef({ people, settings, isPro, loaded });
+  useEffect(() => {
+    latest.current = { people, settings, isPro, loaded };
+  }, [people, settings, isPro, loaded]);
+  const runAutoBackup = useCallback((force = false) => {
+    const { people: ps, settings: st, isPro: pro, loaded: ok } = latest.current;
+    if (!ok) return false;
+    if (!force && !autoBackupDue(st, ps.length, pro, new Date())) return false;
+    try {
+      writeAutoBackup(ps, st);
+      setSettings(s => ({ ...s, lastAutoBackupISO: toISODateLocal(new Date()) }));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  async function chooseBackupFolder() {
+    const uri = await pickBackupFolder();
+    if (!uri) return;
+    setSettings(s => ({ ...s, backupDirUri: uri }));
+    latest.current.settings = { ...latest.current.settings, backupDirUri: uri };
+    if (latest.current.people.length > 0) runAutoBackup(true);
+  }
+  function backupNow() {
+    if (Platform.OS === 'android' && !settings.backupDirUri) {
+      void chooseBackupFolder();
+      return;
+    }
+    if (people.length === 0) {
+      Alert.alert(t(L, 'exportNothingToExport'));
+      return;
+    }
+    Alert.alert(runAutoBackup(true) ? t(L, 'backupSaved') : t(L, 'backupFailed'));
+  }
+
+  // Confetti when the app is opened on a day with a birthday/anniversary.
+  const [confettiBurst, setConfettiBurst] = useState(0);
+  const lastConfetti = useRef(0);
+  const hasCelebration = people.some(p => isSameDay(new Date(nextMap.get(p.id) ?? 0), nowDate));
+  const celebrate = useRef(() => {});
+  const confettiOn = settings.confetti !== false;
+  useEffect(() => {
+    celebrate.current = () => {
+      if (!loaded || showOnboarding || !confettiOn || !hasCelebration) return;
+      // Not again when coming back from WhatsApp a minute later.
+      if (Date.now() - lastConfetti.current < 10 * 60 * 1000) return;
+      lastConfetti.current = Date.now();
+      setConfettiBurst(x => x + 1);
+    };
+  }, [loaded, showOnboarding, confettiOn, hasCelebration]);
+  useEffect(() => {
+    if (!loaded) return;
+    // after the effect above has set celebrate.current for this render
+    const id = setTimeout(() => celebrate.current(), 400);
+    return () => clearTimeout(id);
+  }, [loaded, showOnboarding, hasCelebration]);
+  useEffect(() => {
+    if (!loaded) return;
+    const id = setTimeout(() => runAutoBackup(), 1000); // after latest.current is up to date
+    return () => clearTimeout(id);
+  }, [loaded, isPro, runAutoBackup]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') return;
+      celebrate.current();
+      runAutoBackup();
+    });
+    return () => sub.remove();
+  }, [runAutoBackup]);
+
   // CSV actions
   // export birthdays to CSV and share
   async function onExport() {
@@ -499,7 +605,7 @@ export default function Index() {
         t(L, 'importLimitTitle'),
         t(L, 'importLimitMsg', { wouldTotal, limit: FREE_LIMIT }),
         [
-          { text: t(L, 'upgradeCta'), onPress: openPaywall },
+          { text: t(L, 'upgradeCta'), onPress: openProInfo },
           { text: t(L, 'cancel'), style: 'cancel' }
         ]
       );
@@ -520,9 +626,20 @@ export default function Index() {
     | { kind: 'title'; key: string; text: string }
     | { kind: 'empty'; key: string; text: string }
     | { kind: 'pro'; key: string }
+    | { kind: 'nudge'; key: string }
     | { kind: 'person'; key: string; person: Person };
 
   const showProCard = !isPro && people.length >= PRO_CARD_FROM;
+
+  // 1.4.0: reminder card when the last backup (manual or automatic) is old.
+  const showNudge = loaded && backupNudgeDue(settings, people.length, nowDate);
+  const lastAnyBackup = [settings.lastBackupISO, settings.lastAutoBackupISO].filter(Boolean).sort().pop();
+  const nudgeText = lastAnyBackup ? t(L, 'nudgeSub', { date: formatDMY_localized(lastAnyBackup, L) }) : t(L, 'nudgeSubNever');
+  function snoozeNudge() {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    setSettings(s => ({ ...s, backupNudgeSnoozeISO: toISODateLocal(d) }));
+  }
 
   const listData: ListItem[] = useMemo(() => {
     const d: ListItem[] = [];
@@ -536,6 +653,7 @@ export default function Index() {
       weekList.forEach(p => d.push({ kind: 'person', key: `p:week:${p.id}`, person: p }));
     }
     if (showProCard) d.push({ kind: 'pro', key: 'pro' });
+    if (showNudge) d.push({ kind: 'nudge', key: 'nudge' });
 
     d.push({ kind: 'title', key: 'title:everyone', text: t(L, 'everyoneWithCount', { count: people.length }) });
     if (filtered.length === 0) {
@@ -544,16 +662,17 @@ export default function Index() {
       filtered.forEach(p => d.push({ kind: 'person', key: `p:all:${p.id}`, person: p }));
     }
     return d;
-  }, [L, todayList, weekList, filtered, people.length, showProCard]);
+  }, [L, todayList, weekList, filtered, people.length, showProCard, showNudge]);
 
   const renderItem = useCallback(({ item }: ListRenderItemInfo<ListItem>) => {
     if (item.kind === 'title') return <Text style={styles.sectionTitle} accessibilityRole="header">{item.text}</Text>;
     if (item.kind === 'empty') return <Text style={styles.empty}>{item.text}</Text>;
-    if (item.kind === 'pro') return <ProCard L={L} left={FREE_LIMIT - people.length} C={C} onPress={openPaywall} />;
-    return <PersonRow p={item.person} L={L} now={nowDate} C={C} onEdit={startEdit} onDelete={confirmDelete} />;
-    // openPaywall is a plain function that only reads refs/state setters
+    if (item.kind === 'pro') return <ProCard L={L} left={FREE_LIMIT - people.length} C={C} onPress={openProInfo} />;
+    if (item.kind === 'nudge') return <BackupNudgeCard L={L} C={C} text={nudgeText} onBackup={onExport} onLater={snoozeNudge} />;
+    return <PersonRow p={item.person} L={L} now={nowDate} C={C} onEdit={startEdit} onDelete={confirmDelete} onGreet={setGreetPerson} />;
+    // onExport / snoozeNudge are plain functions that only read state setters
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [L, styles, C, startEdit, confirmDelete, nowDate, people.length]);
+  }, [L, styles, C, startEdit, confirmDelete, nowDate, people.length, nudgeText]);
 
   const getItemType = useCallback((item: ListItem) => (item.kind === 'person' ? 'row' : item.kind), []);
 
@@ -650,6 +769,8 @@ export default function Index() {
         onCancel={() => setEditingPerson(null)}
         onDelete={confirmDelete}
         sameDayTime={sameDayTime}
+        isPro={isPro}
+        onProLocked={openProInfo}
         L={L}
         styles={styles}
         C={C}
@@ -667,13 +788,46 @@ export default function Index() {
           onClose={closeSettings}
           onExport={onExport}
           onImport={onImport}
-          onPaywall={openPaywall}
           onRestore={restorePurchases}
+          onProInfo={openProInfo}
+          onContacts={() => setContactsOpen(true)}
+          onPickBackupFolder={() => { void chooseBackupFolder(); }}
+          onBackupNow={backupNow}
           styles={styles}
           C={C}
           themeVariant={effectiveTheme}
         />
       )}
+
+      <GreetSheet
+        person={greetPerson}
+        now={nowDate}
+        isPro={isPro}
+        templates={settings.templates ?? []}
+        onClose={() => setGreetPerson(null)}
+        onProLocked={openProInfo}
+        L={L}
+        styles={styles}
+        C={C}
+      />
+
+      {contactsOpen && (
+        <ContactsImport people={people} L={L} C={C} onClose={closeContacts} onImport={onContactsImport} />
+      )}
+
+      {proInfoOpen && (
+        <ProInfo
+          L={L}
+          C={C}
+          isPro={isPro}
+          restoring={restoring}
+          onClose={closeProInfo}
+          onBuy={buyFromProInfo}
+          onRestore={restorePurchases}
+        />
+      )}
+
+      <Confetti burst={confettiBurst} />
 
       {showOnboarding && (
         <Onboarding

@@ -1,13 +1,18 @@
 // Add / edit a person as a bottom sheet (1.3.0): Cancel – title – Save on top,
 // Save disabled while the name is empty, "Year unknown" option, delete for existing people.
 import React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { DatePickerField, Pill } from './components';
 import { t } from './i18n';
 import type { ThemeColors, createStyles } from './theme';
 import type { Locale, Person } from './types';
 import { Switch } from './ui';
 import { UNKNOWN_YEAR } from './utils';
+
+export const DAYS_BEFORE_OPTIONS = [0, 1, 3, 7, 14];
+export function daysBeforeText(L: Locale, n: number) {
+  return n === 0 ? t(L, 'daysBeforeNone') : t(L, 'daysBeforeN', { n });
+}
 
 export function PersonSheet({
   person,
@@ -17,6 +22,8 @@ export function PersonSheet({
   onCancel,
   onDelete,
   sameDayTime,
+  isPro,
+  onProLocked,
   L,
   styles,
   C,
@@ -29,12 +36,35 @@ export function PersonSheet({
   onCancel: () => void;
   onDelete: (p: Person) => void;
   sameDayTime: string;
+  isPro: boolean;
+  // Free user tapped a Pro option: close the sheet, then show the Pro screen (after onDismiss).
+  onProLocked: () => void;
   L: Locale;
   styles: ReturnType<typeof createStyles>;
   C: ThemeColors;
   themeVariant: 'light' | 'dark';
 }) {
   const canSave = !!person?.name.trim();
+  const afterClose = React.useRef<(() => void) | null>(null);
+  // Ask first: going to the Pro screen closes this sheet (and drops unsaved changes).
+  function proLocked() {
+    Alert.alert(t(L, 'proLockedTitle'), t(L, 'proLockedMsg'), [
+      { text: t(L, 'cancel'), style: 'cancel' },
+      {
+        text: t(L, 'proCardCta'),
+        onPress: () => {
+          afterClose.current = onProLocked;
+          onCancel();
+          if (Platform.OS !== 'ios') setTimeout(runAfterClose, 300); // no onDismiss on Android
+        },
+      },
+    ]);
+  }
+  function runAfterClose() {
+    const f = afterClose.current;
+    afterClose.current = null;
+    f?.();
+  }
 
   function toggleYearUnknown(v: boolean) {
     onChange((p) => ({
@@ -46,7 +76,7 @@ export function PersonSheet({
   }
 
   return (
-    <Modal visible={person !== null} transparent animationType="slide" statusBarTranslucent onRequestClose={onCancel}>
+    <Modal visible={person !== null} transparent animationType="slide" statusBarTranslucent onRequestClose={onCancel} onDismiss={runAfterClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' }}>
         <View style={{ maxHeight: '92%', backgroundColor: C.modalBg, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: C.modalBorder }}>
           <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.pillBorder, marginTop: 8 }} />
@@ -143,6 +173,39 @@ export function PersonSheet({
                   label={t(L, 'sameDay')}
                 />
               </View>
+            </View>
+
+            {/* 1.4.0 (Pro): extra reminder X days before */}
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: C.textMuted, fontSize: 13 }}>{t(L, 'daysBeforeLabel')}{isPro ? '' : ' · Pro 🔒'}</Text>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {DAYS_BEFORE_OPTIONS.map((n) => (
+                  <Pill
+                    key={n}
+                    small
+                    active={(isPro ? person?.daysBefore ?? 0 : 0) === n}
+                    onPress={() => (isPro ? onChange((p) => ({ ...p, daysBefore: n || undefined })) : n ? proLocked() : undefined)}
+                    styles={styles}
+                  >
+                    {daysBeforeText(L, n)}
+                  </Pill>
+                ))}
+              </View>
+              <Text style={{ color: C.textMuted, fontSize: 12 }}>{t(L, 'daysBeforeSub', { time: sameDayTime })}</Text>
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: C.textMuted, fontSize: 13 }}>{t(L, 'phoneLabel')}</Text>
+              <TextInput
+                value={person?.phone ?? ''}
+                onChangeText={(v) => onChange((p) => ({ ...p, phone: v.trim() ? v : undefined }))}
+                placeholder="+31 6 12345678"
+                placeholderTextColor={C.placeholder}
+                keyboardType="phone-pad"
+                style={[styles.input, { marginTop: 0 }]}
+                accessibilityLabel={t(L, 'phoneLabel')}
+              />
+              <Text style={{ color: C.textMuted, fontSize: 12 }}>{t(L, 'phoneSub')}</Text>
             </View>
 
             {!isNew && person && (

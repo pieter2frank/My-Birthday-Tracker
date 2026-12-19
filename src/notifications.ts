@@ -118,6 +118,25 @@ function buildDailyBody(atDate: Date, persons: Person[], L: Locale, withoutAge =
   return `\n${lines.join('\n')}`;
 }
 
+// 1.4.0 (Pro): "‣ Anna (wordt 40) – over 3 dagen, za 21 dec."
+function buildEarlyBody(eventDate: Date, persons: Person[], daysBefore: number, L: Locale, withoutAge = false): string | null {
+  if (persons.length === 0) return null;
+  const dateTxt = eventDate.toLocaleDateString(L === 'nl' ? 'nl-NL' : L === 'de' ? 'de-DE' : L === 'en' ? 'en-GB' : L, { weekday: 'short', day: 'numeric', month: 'short' });
+  const lines = persons.map(p => {
+    const emoji = p.type === 'birthday' ? '🎂' : p.type === 'anniversary' ? '💍' : '🎉';
+    const age = p.yearUnknown || withoutAge ? '' : ` (${t(L, 'ageYears', { count: ageOn(p.dateISO, eventDate) })})`;
+    return `‣ ${p.name}${age} ${emoji}`;
+  });
+  return `${t(L, 'notifEarlyWhen', { n: daysBefore, date: withoutAge ? '' : dateTxt }).trim()}\n${lines.join('\n')}`;
+}
+
+// Days-before for a person, only for Pro (0 = none).
+export function daysBeforeOf(p: Person, isPro: boolean): number {
+  if (!isPro) return 0;
+  const n = Math.round(Number(p.daysBefore ?? 0));
+  return n > 0 && n <= 60 ? n : 0;
+}
+
 function buildWeeklyBody(startDate: Date, people: Person[], L: Locale): string | null {
   if (people.length === 0) return null;
 
@@ -244,7 +263,7 @@ const DAILY_HORIZON = Platform.OS === 'ios' ? 30 : 60;
 const WEEKLY_COUNT = Platform.OS === 'ios' ? 4 : 12;
 const ANDROID_MAX_YEARLY = 300;
 
-async function scheduleDaily(settings: Settings, people: Person[], L: Locale): Promise<number> {
+async function scheduleDaily(settings: Settings, people: Person[], L: Locale, isPro = false): Promise<number> {
   const horizonDays = DAILY_HORIZON;
   const now = new Date();
   let scheduled = 0;
@@ -263,6 +282,32 @@ async function scheduleDaily(settings: Settings, people: Person[], L: Locale): P
           && occ.getDate()  === day.getDate()
           && (p.sameDayReminder ?? true);
     });
+
+    // 1.4.0 (Pro): "in X days" reminders, grouped per X.
+    const early = new Map<number, Person[]>();
+    for (const p of people) {
+      const n = daysBeforeOf(p, isPro);
+      if (!n) continue;
+      const target = new Date(day.getFullYear(), day.getMonth(), day.getDate() + n, 12, 0, 0, 0);
+      const occ = nextOccurrence(p.dateISO, target);
+      if (occ.getMonth() === target.getMonth() && occ.getDate() === target.getDate()) {
+        (early.get(n) ?? early.set(n, []).get(n)!).push(p);
+      }
+    }
+    for (const [n, persons] of early) {
+      const target = new Date(day.getFullYear(), day.getMonth(), day.getDate() + n, 12, 0, 0, 0);
+      const earlyBody = buildEarlyBody(target, persons, n, L);
+      if (!earlyBody) continue;
+      const earlyId = await scheduleSafe({
+        content: { title: t(L, 'notifEarlyTitle'), body: earlyBody },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: at.getTime(),
+          ...(Platform.OS === 'android' ? { channelId: 'daily-reminders' } : {}),
+        } as Notifications.DateTriggerInput,
+      });
+      if (earlyId) scheduled++;
+    }
 
     if (todays.length === 0) continue;
 
@@ -306,7 +351,7 @@ function yearlyKey(iso: string): { month0: number; day: number } {
 // a month. These keep firing every year. They carry no age (it changes every year).
 // Every reschedule clears everything first, so a day is never covered twice: inside the
 // horizon it gets the dated reminder (with age), after it the yearly one.
-async function scheduleYearly(settings: Settings, people: Person[], L: Locale, budget: number) {
+async function scheduleYearly(settings: Settings, people: Person[], L: Locale, budget: number, isPro = false) {
   if (budget <= 0) return;
   const now = new Date();
   const horizonEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + DAILY_HORIZON, 0, 0, 0, 0);
@@ -324,13 +369,38 @@ async function scheduleYearly(settings: Settings, people: Person[], L: Locale, b
     groups.set(key, g);
   }
 
-  const ordered = Array.from(groups.values()).sort((a, b) => a.next - b.next).slice(0, budget);
+  // 1.4.0 (Pro): yearly "in X days" reminders after the horizon. Month/day of "X days
+  // before" are taken from a non-leap year, so around 29 February a leap year can be one
+  // day off; inside the horizon the dated reminders are exact.
+  type Group = { month0: number; day: number; next: number; persons: Person[]; early?: number };
+  const all: Group[] = Array.from(groups.values());
+  const earlyGroups = new Map<string, Group>();
+  for (const p of people) {
+    const n = daysBeforeOf(p, isPro);
+    if (!n) continue;
+    const k = yearlyKey(p.dateISO);
+    const fireRef = new Date(2001, k.month0, k.day - n);
+    const month0 = fireRef.getMonth();
+    const day = fireRef.getDate();
+    let next = new Date(now.getFullYear(), month0, day, settings.sameDayHour, settings.sameDayMinute, 0, 0);
+    if (next <= now) next = new Date(now.getFullYear() + 1, month0, day, settings.sameDayHour, settings.sameDayMinute, 0, 0);
+    if (next < horizonEnd) continue; // covered by a dated reminder
+    const key = `${month0}-${day}-${n}`;
+    const g = earlyGroups.get(key) ?? { month0, day, next: next.getTime(), persons: [], early: n };
+    g.persons.push(p);
+    earlyGroups.set(key, g);
+  }
+  all.push(...earlyGroups.values());
+
+  const ordered = all.sort((a, b) => a.next - b.next).slice(0, budget);
   for (const g of ordered) {
-    const body = buildDailyBody(new Date(g.next), g.persons, L, true);
+    const body = g.early
+      ? buildEarlyBody(new Date(g.next), g.persons, g.early, L, true)
+      : buildDailyBody(new Date(g.next), g.persons, L, true);
     if (!body) continue;
     try {
       await Notifications.scheduleNotificationAsync({
-        content: { title: t(L, 'notifDailyTitle'), body },
+        content: { title: t(L, g.early ? 'notifEarlyTitle' : 'notifDailyTitle'), body },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.YEARLY,
           month: g.month0,
@@ -480,7 +550,7 @@ export async function hasNotifPerms(): Promise<boolean> {
   }
 }
 
-export async function rescheduleAllNotifications(settings: Settings, people: Person[], L: Locale) {
+export async function rescheduleAllNotifications(settings: Settings, people: Person[], L: Locale, isPro = false) {
   const ok = await hasNotifPerms();
   if (!ok) {
     return;
@@ -496,20 +566,20 @@ export async function rescheduleAllNotifications(settings: Settings, people: Per
     if (settings.weeklySummaryEnabled) {
       used += await scheduleWeekly(settings, people, L);
     }
-    used += await scheduleDaily(settings, people, L);
+    used += await scheduleDaily(settings, people, L, isPro);
     const budget = Platform.OS === 'ios' ? IOS_MAX_PENDING - 2 - used : ANDROID_MAX_YEARLY;
-    await scheduleYearly(settings, people, L, budget);
+    await scheduleYearly(settings, people, L, budget, isPro);
   } catch (e: unknown) {
     // swallow
   }
 }
 
 // Utility: signature for current notification setup
-export function buildNotificationSignature(settings: Settings, people: Person[]) {
+export function buildNotificationSignature(settings: Settings, people: Person[], isPro = false) {
   const base =
-    `${settings.weeklySummaryEnabled}|${settings.weeklySummaryWeekday}|${settings.weeklySummaryHour}|${settings.weeklySummaryMinute}|${settings.sameDayHour}|${settings.sameDayMinute}|${settings.locale}`;
+    `${isPro ? 'pro' : 'free'}|${settings.weeklySummaryEnabled}|${settings.weeklySummaryWeekday}|${settings.weeklySummaryHour}|${settings.weeklySummaryMinute}|${settings.sameDayHour}|${settings.sameDayMinute}|${settings.locale}`;
   const ppl = people
-    .map(p => `${p.id}|${p.name}|${p.type}|${p.dateISO}|${p.sameDayReminder ? 1 : 0}|${p.yearUnknown ? 1 : 0}`)
+    .map(p => `${p.id}|${p.name}|${p.type}|${p.dateISO}|${p.sameDayReminder ? 1 : 0}|${p.yearUnknown ? 1 : 0}|${p.daysBefore ?? 0}`)
     .sort()
     .join(';');
   return base + '||' + ppl;

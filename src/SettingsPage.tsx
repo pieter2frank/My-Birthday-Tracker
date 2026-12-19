@@ -4,7 +4,7 @@
 // those on top of one of our modals, see CLAUDE.md).
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { BackHandler, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { BackHandler, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pill, TimePickerButton } from './components';
@@ -13,6 +13,7 @@ import { STR, WEEKDAY_ABBR, t } from './i18n';
 import { LANGUAGE_NAMES } from './i18n-v130';
 import type { ThemeColors, createStyles } from './theme';
 import type { Locale, Settings } from './types';
+import { DAYS_BEFORE_OPTIONS, daysBeforeText } from './PersonSheet';
 import { Row, Section, Switch } from './ui';
 import { formatDMY_localized } from './utils';
 
@@ -28,8 +29,11 @@ export function SettingsPage({
   onClose,
   onExport,
   onImport,
-  onPaywall,
   onRestore,
+  onProInfo,
+  onContacts,
+  onPickBackupFolder,
+  onBackupNow,
   styles,
   C,
   themeVariant,
@@ -43,8 +47,12 @@ export function SettingsPage({
   onClose: () => void;
   onExport: () => void;
   onImport: () => void;
-  onPaywall: () => void;
   onRestore: () => void;
+  // 1.4.0
+  onProInfo: () => void;
+  onContacts: () => void;
+  onPickBackupFolder: () => void;
+  onBackupNow: () => void;
   styles: ReturnType<typeof createStyles>;
   C: ThemeColors;
   themeVariant: 'light' | 'dark';
@@ -53,6 +61,13 @@ export function SettingsPage({
   const [aboutOpen, setAboutOpen] = React.useState(false);
   const weekdayAbbr: string[] = Array.isArray(WEEKDAY_ABBR[L]) ? WEEKDAY_ABBR[L] : WEEKDAY_ABBR.en;
   const set = (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch }));
+  // Pro options: free users go to the Pro screen instead.
+  const pro = (fn: () => void) => () => (isPro ? fn() : onProInfo());
+  const lock = isPro ? '' : ' 🔒';
+  const [newTpl, setNewTpl] = React.useState('');
+  const templates = settings.templates ?? [];
+  const autoMode = settings.autoBackup ?? 'off';
+  const folderName = settings.backupDirUri ? decodeURIComponent(settings.backupDirUri).split(/[/:]/).filter(Boolean).pop() : undefined;
 
   // Android back button closes the page instead of the app.
   React.useEffect(() => {
@@ -161,6 +176,23 @@ export function SettingsPage({
                 />
               }
             />
+            <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 8 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>{t(L, 'defaultDaysBefore')}{lock}</Text>
+              <Text style={{ color: C.textMuted, fontSize: 12 }}>{t(L, 'defaultDaysBeforeSub')}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {DAYS_BEFORE_OPTIONS.map((n) => (
+                  <Pill
+                    key={n}
+                    small
+                    active={(isPro ? settings.defaultDaysBefore ?? 0 : 0) === n}
+                    onPress={pro(() => set({ defaultDaysBefore: n }))}
+                    styles={styles}
+                  >
+                    {daysBeforeText(L, n)}
+                  </Pill>
+                ))}
+              </View>
+            </View>
           </Section>
 
           {/* Display */}
@@ -190,6 +222,12 @@ export function SettingsPage({
                 <Pill small active={settings.sortMode === 'name'} onPress={() => set({ sortMode: 'name' })} styles={styles}>{t(L, 'nameSort')}</Pill>
               </View>
             </View>
+            <Row
+              label={t(L, 'confetti')}
+              sub={t(L, 'confettiSub')}
+              C={C}
+              right={<Switch value={settings.confetti ?? true} onChange={(v) => set({ confetti: v })} C={C} label={t(L, 'confetti')} />}
+            />
           </Section>
 
           {/* Backup */}
@@ -204,6 +242,89 @@ export function SettingsPage({
             <Row label={t(L, 'backupImport')} sub={t(L, 'backupImportSub')} link onPress={onImport} C={C} />
           </Section>
 
+          {/* 1.4.0 (Pro): automatic backup + import from Contacts */}
+          <Section title={t(L, 'sectionAutoBackup') + lock} foot={Platform.OS === 'ios' ? t(L, 'autoBackupFootIos') : t(L, 'autoBackupFootAndroid')} C={C}>
+            <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 8 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>{t(L, 'autoBackup')}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {(['off', 'weekly', 'monthly'] as const).map((m) => (
+                  <Pill
+                    key={m}
+                    small
+                    active={(isPro ? autoMode : 'off') === m}
+                    onPress={pro(() => {
+                      set({ autoBackup: m });
+                      if (m !== 'off' && Platform.OS === 'android' && !settings.backupDirUri) onPickBackupFolder();
+                    })}
+                    styles={styles}
+                  >
+                    {t(L, m === 'off' ? 'autoBackupOff' : m === 'weekly' ? 'autoBackupWeekly' : 'autoBackupMonthly')}
+                  </Pill>
+                ))}
+              </View>
+            </View>
+            {isPro && autoMode !== 'off' && Platform.OS === 'android' && (
+              <Row label={t(L, 'backupFolder')} sub={folderName ?? t(L, 'backupFolderNone')} link onPress={onPickBackupFolder} C={C} />
+            )}
+            {isPro && autoMode !== 'off' && (
+              <Row
+                label={t(L, 'backupNow')}
+                sub={settings.lastAutoBackupISO ? t(L, 'lastAutoBackup', { date: formatDMY_localized(settings.lastAutoBackupISO, L) }) : t(L, 'lastBackupNever')}
+                link
+                onPress={onBackupNow}
+                C={C}
+              />
+            )}
+            <Row label={t(L, 'contactsImport') + lock} sub={t(L, 'contactsImportSub')} link onPress={pro(onContacts)} C={C} />
+          </Section>
+
+          {/* 1.4.0 (Pro): own congratulation texts */}
+          <Section title={t(L, 'sectionTemplates') + lock} foot={t(L, 'templatesFoot')} C={C}>
+            {templates.map((tpl, i) => (
+              <Row
+                key={`${i}:${tpl}`}
+                label={tpl}
+                C={C}
+                right={
+                  <Pressable
+                    onPress={() => set({ templates: templates.filter((_, k) => k !== i) })}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t(L, 'delete')}: ${tpl}`}
+                  >
+                    <Ionicons name="trash-outline" size={20} color={C.textMuted} />
+                  </Pressable>
+                }
+              />
+            ))}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 }}>
+              <TextInput
+                value={newTpl}
+                onChangeText={setNewTpl}
+                onFocus={() => { if (!isPro) onProInfo(); }}
+                placeholder={t(L, 'templatePlaceholder')}
+                placeholderTextColor={C.placeholder}
+                style={[styles.input, { flex: 1, marginTop: 0 }]}
+                editable={isPro}
+                multiline
+                accessibilityLabel={t(L, 'templateAdd')}
+              />
+              <Pressable
+                onPress={pro(() => {
+                  const v = newTpl.trim();
+                  if (!v) return;
+                  set({ templates: [...templates, v] });
+                  setNewTpl('');
+                })}
+                style={{ paddingHorizontal: 6, paddingVertical: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={t(L, 'templateAdd')}
+              >
+                <Ionicons name="add-circle" size={30} color={C.link} />
+              </Pressable>
+            </View>
+          </Section>
+
           {/* Pro */}
           <Section title={t(L, 'sectionPro')} C={C}>
             <Row
@@ -211,7 +332,8 @@ export function SettingsPage({
               value={isPro ? t(L, 'proActive') : t(L, 'proStatusFree', { count: peopleCount, limit: FREE_LIMIT })}
               C={C}
             />
-            {!isPro && <Row label={t(L, 'unlockPro')} sub={t(L, 'unlockProSub')} link onPress={onPaywall} C={C} />}
+            {!isPro && <Row label={t(L, 'unlockPro')} sub={t(L, 'unlockProSub')} link onPress={onProInfo} C={C} />}
+            {isPro && <Row label={t(L, 'proWhatsIn')} onPress={onProInfo} C={C} />}
             <Row label={t(L, 'restorePurchases')} link onPress={onRestore} disabled={restoring} C={C} />
           </Section>
 

@@ -1,4 +1,5 @@
 import { STR_V130 } from './i18n-v130';
+import { STR_V140 } from './i18n-v140';
 import type { Locale } from './types';
 
 export const STR: Record<Locale, Record<string, any>> = {
@@ -840,6 +841,8 @@ export const STR: Record<Locale, Record<string, any>> = {
 
 // 1.3.0 texts (see i18n-v130.ts) – added to / overriding the tables above.
 for (const lang of Object.keys(STR_V130) as Locale[]) Object.assign(STR[lang], STR_V130[lang]);
+// 1.4.0 texts (see i18n-v140.ts).
+for (const lang of Object.keys(STR_V140) as Locale[]) Object.assign(STR[lang], STR_V140[lang]);
 
 // Helpers:
 export const WEEKDAY_ABBR = {

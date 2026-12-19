@@ -91,3 +91,41 @@ test('no reminder for people with the same-day reminder off; no age when the yea
   expect(scheduled[0].content.body).toContain('Lisa');
   expect(scheduled[0].content.body).not.toMatch(/jaar/);
 });
+
+// ── 1.4.0: reminders X days before (Pro) ──
+test('early reminder (Pro): fires X days before, inside the horizon, with the right title', async () => {
+  await rescheduleAllNotifications({ ...settings, weeklySummaryEnabled: false }, [personInDays(10, { daysBefore: 3 })], 'nl', true);
+  const early = scheduled.filter((r) => r.content.title === '⏰ Binnenkort');
+  expect(early).toHaveLength(1);
+  expect(early[0].trigger.type).toBe('date');
+  const fire = new Date(early[0].trigger.date);
+  const expected = new Date();
+  expected.setDate(expected.getDate() + 7);
+  expect(fire.getDate()).toBe(expected.getDate());
+  expect(early[0].content.body).toMatch(/Over 3 dagen/);
+  expect(early[0].content.body).toMatch(/P10 \(\d+ jaar\)/);
+});
+
+test('early reminder is ignored without Pro', async () => {
+  await rescheduleAllNotifications({ ...settings, weeklySummaryEnabled: false }, [personInDays(10, { daysBefore: 3 })], 'nl', false);
+  expect(scheduled.filter((r) => r.content.title === '⏰ Binnenkort')).toHaveLength(0);
+  expect(scheduled).toHaveLength(1);
+});
+
+test('early reminder far away becomes a yearly one, X days before the date', async () => {
+  await rescheduleAllNotifications({ ...settings, weeklySummaryEnabled: false }, [personInDays(200, { daysBefore: 7 })], 'nl', true);
+  const yearly = scheduled.filter((r) => r.trigger.type === 'yearly');
+  expect(yearly).toHaveLength(2);
+  const early = yearly.find((r) => r.content.title === '⏰ Binnenkort');
+  const bday = new Date();
+  bday.setDate(bday.getDate() + 200);
+  const ref = new Date(2001, bday.getMonth(), bday.getDate() - 7);
+  expect(early.trigger.month).toBe(ref.getMonth());
+  expect(early.trigger.day).toBe(ref.getDate());
+});
+
+test('with early reminders iOS still stays within 64', async () => {
+  const people = Array.from({ length: 365 }, (_, i) => personInDays(i + 1, { daysBefore: 7 }));
+  await rescheduleAllNotifications(settings, people, 'nl', true);
+  expect(scheduled.length).toBeLessThanOrEqual(64);
+});

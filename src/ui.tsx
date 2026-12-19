@@ -122,6 +122,10 @@ export const PersonRow = React.memo(function PersonRow({
         friction={2}
         rightThreshold={40}
         overshootRight={false}
+        // Swipe only starts after a clear horizontal move (default 10 px), so a slightly
+        // diagonal vertical scroll on Android is not taken as a swipe of the card.
+        dragOffsetFromLeft={28}
+        dragOffsetFromRight={-28}
         renderRightActions={renderRightActions}
       >
         {/* Opaque layer: the swipe actions sit BEHIND the row and must not shine through

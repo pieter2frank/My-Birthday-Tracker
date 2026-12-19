@@ -10,6 +10,8 @@ Nieuwe opzet volgens [ANALYSE-UI-2026-12.md](./ANALYSE-UI-2026-12.md) en de goed
   *Deze week* alleen als er iets is, teller "Iedereen (18)".
 - **Vegen naar links** toont *Bewerk* / *Wis*; tikken op een rij opent bewerken. Schermlezers
   krijgen dezelfde acties.
+- Op- en neer scrollen wordt niet meer opgevat als vegen: vegen start pas na een duidelijke
+  horizontale beweging (28 px in plaats van 10).
 - **Pro-kaart** in de lijst vanaf 15 personen, in plaats van de vaste limiettekst.
 
 **Toevoegen / bewerken**

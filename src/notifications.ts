@@ -105,11 +105,12 @@ function keyOfLocalDay(d: Date): string {
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Inline time field that opens the native time picker and returns new hour/minute
-function buildDailyBody(atDate: Date, persons: Person[], L: Locale): string | null {
+function buildDailyBody(atDate: Date, persons: Person[], L: Locale, withoutAge = false): string | null {
   if (persons.length === 0) return null;
 
   const lines = persons.map(p => {
     const emoji = p.type === 'birthday' ? '🎂' : p.type === 'anniversary' ? '💍' : '🎉';
+    if (p.yearUnknown || withoutAge) return `‣ ${p.name} ${emoji}`;
     const yrs = ageOn(p.dateISO, atDate);
     const yrsText = t(L, 'ageYears', { count: yrs }); // i18n met parameter
     return `‣ ${p.name} (${yrsText}) ${emoji}`;
@@ -145,6 +146,7 @@ function buildWeeklyBody(startDate: Date, people: Person[], L: Locale): string |
 
     const peopleTxt = byDay[key].map(p => {
       const emoji = p.type === 'birthday' ? '🎂' : p.type === 'anniversary' ? '💍' : '🎉';
+      if (p.yearUnknown) return `‣ ${p.name} ${emoji}`;
       const yrs = ageOn(p.dateISO, day);
       const yrsText = t(L, 'ageYears', { count: yrs });
       return `‣ ${p.name} (${yrsText}) ${emoji}`;
@@ -234,9 +236,18 @@ async function scheduleSafe(req: Notifications.NotificationRequestInput) {
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Planning routines
-async function scheduleDaily(settings: Settings, people: Person[], L: Locale) {
-  const horizonDays = Platform.OS === 'ios' ? 45 : 60;
+// iOS keeps at most 64 pending notifications per app (the rest is silently dropped).
+// Budget: weekly summaries + one dated reminder per day with birthdays in the next
+// DAILY_HORIZON days (with ages) + yearly repeating reminders for the days after that.
+const IOS_MAX_PENDING = 64;
+const DAILY_HORIZON = Platform.OS === 'ios' ? 30 : 60;
+const WEEKLY_COUNT = Platform.OS === 'ios' ? 4 : 12;
+const ANDROID_MAX_YEARLY = 300;
+
+async function scheduleDaily(settings: Settings, people: Person[], L: Locale): Promise<number> {
+  const horizonDays = DAILY_HORIZON;
   const now = new Date();
+  let scheduled = 0;
 
   for (let i = 0; i < horizonDays; i++) {
     const day = new Date();
@@ -277,7 +288,59 @@ async function scheduleDaily(settings: Settings, people: Person[], L: Locale) {
           } as Notifications.DateTriggerInput),
     });
 
-    if (!id) {
+    if (id) scheduled++;
+  }
+  return scheduled;
+}
+
+// Day key for the yearly fallback. 29 February → 1 March, the same choice the dated
+// reminders make in non-leap years (screening #15).
+function yearlyKey(iso: string): { month0: number; day: number } {
+  const { m, d } = parseYmd(iso);
+  if (m === 2 && d === 29) return { month0: 2, day: 1 };
+  return { month0: (m ?? 1) - 1, day: d ?? 1 };
+}
+
+// Yearly repeating reminders for birthdays AFTER the dated horizon. Before 1.3.0 iOS
+// only planned ±30–45 days ahead, so reminders stopped when the app wasn't opened for
+// a month. These keep firing every year. They carry no age (it changes every year).
+// Every reschedule clears everything first, so a day is never covered twice: inside the
+// horizon it gets the dated reminder (with age), after it the yearly one.
+async function scheduleYearly(settings: Settings, people: Person[], L: Locale, budget: number) {
+  if (budget <= 0) return;
+  const now = new Date();
+  const horizonEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + DAILY_HORIZON, 0, 0, 0, 0);
+
+  const groups = new Map<string, { month0: number; day: number; next: number; persons: Person[] }>();
+  for (const p of people) {
+    if (!(p.sameDayReminder ?? true)) continue;
+    const { month0, day } = yearlyKey(p.dateISO);
+    let next = new Date(now.getFullYear(), month0, day, settings.sameDayHour, settings.sameDayMinute, 0, 0);
+    if (next <= now) next = new Date(now.getFullYear() + 1, month0, day, settings.sameDayHour, settings.sameDayMinute, 0, 0);
+    if (next < horizonEnd) continue; // covered by a dated reminder
+    const key = `${month0}-${day}`;
+    const g = groups.get(key) ?? { month0, day, next: next.getTime(), persons: [] };
+    g.persons.push(p);
+    groups.set(key, g);
+  }
+
+  const ordered = Array.from(groups.values()).sort((a, b) => a.next - b.next).slice(0, budget);
+  for (const g of ordered) {
+    const body = buildDailyBody(new Date(g.next), g.persons, L, true);
+    if (!body) continue;
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: t(L, 'notifDailyTitle'), body },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.YEARLY,
+          month: g.month0,
+          day: g.day,
+          hour: settings.sameDayHour,
+          minute: settings.sameDayMinute,
+          ...(Platform.OS === 'android' ? { channelId: 'daily-reminders' } : {}),
+        } as Notifications.YearlyTriggerInput,
+      });
+    } catch {
       // swallow
     }
   }
@@ -326,8 +389,9 @@ function nextAnchorForWeekdayMon0(
   return anchor;
 }
 
-async function scheduleWeekly(settings: Settings, people: Person[], L: Locale) {
-  const horizonWeeks = Platform.OS === 'ios' ? 12 : 12;
+async function scheduleWeekly(settings: Settings, people: Person[], L: Locale): Promise<number> {
+  const horizonWeeks = WEEKLY_COUNT;
+  let scheduled = 0;
   const now = new Date();
   const DAY = 24 * 60 * 60 * 1000;
   const weekdayMon0 = settingsWeekdayToMon0(settings.weeklySummaryWeekday);
@@ -391,10 +455,9 @@ async function scheduleWeekly(settings: Settings, people: Person[], L: Locale) {
             } as Notifications.DateTriggerInput),
     });
 
-    if (!id) {
-      /* swallow */
-    }
+    if (id) scheduled++;
   }
+  return scheduled;
 }
 
 // Public routines
@@ -406,8 +469,19 @@ export async function clearAllScheduled() {
   }
 }
 
+// Only CHECKS permission (no system prompt): asking is done once at first start, with an
+// explanation first (onboarding, 1.3.0), or at startup for users from before 1.3.0.
+export async function hasNotifPerms(): Promise<boolean> {
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    return status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 export async function rescheduleAllNotifications(settings: Settings, people: Person[], L: Locale) {
-  const ok = await ensureNotifPerms();
+  const ok = await hasNotifPerms();
   if (!ok) {
     return;
   }
@@ -418,10 +492,13 @@ export async function rescheduleAllNotifications(settings: Settings, people: Per
 
   try {
     // Respect the "weekly summary" switch (it was ignored before 1.2.17).
+    let used = 0;
     if (settings.weeklySummaryEnabled) {
-      await scheduleWeekly(settings, people, L);
+      used += await scheduleWeekly(settings, people, L);
     }
-    await scheduleDaily(settings, people, L);
+    used += await scheduleDaily(settings, people, L);
+    const budget = Platform.OS === 'ios' ? IOS_MAX_PENDING - 2 - used : ANDROID_MAX_YEARLY;
+    await scheduleYearly(settings, people, L, budget);
   } catch (e: unknown) {
     // swallow
   }
@@ -432,7 +509,7 @@ export function buildNotificationSignature(settings: Settings, people: Person[])
   const base =
     `${settings.weeklySummaryEnabled}|${settings.weeklySummaryWeekday}|${settings.weeklySummaryHour}|${settings.weeklySummaryMinute}|${settings.sameDayHour}|${settings.sameDayMinute}|${settings.locale}`;
   const ppl = people
-    .map(p => `${p.id}|${p.name}|${p.type}|${p.dateISO}|${p.sameDayReminder ? 1 : 0}`)
+    .map(p => `${p.id}|${p.name}|${p.type}|${p.dateISO}|${p.sameDayReminder ? 1 : 0}|${p.yearUnknown ? 1 : 0}`)
     .sort()
     .join(';');
   return base + '||' + ppl;

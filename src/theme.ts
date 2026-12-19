@@ -78,6 +78,17 @@ export function createStyles(C: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: C.bg },
     topBar: { paddingHorizontal: 16, paddingTop: 25, paddingBottom: 8 },
+    // 1.3.0 layout
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
+    gearBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.btnBg },
+    searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.inputBorder },
+    searchField: { flex: 1, color: C.text, fontSize: 15, paddingVertical: 0 },
+    sectionTitle: { color: C.textMuted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 14, marginBottom: 6, marginHorizontal: 20 },
+    fab: {
+      position: 'absolute', right: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: C.accent,
+      alignItems: 'center', justifyContent: 'center',
+      shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 6,
+    },
     h1: { color: C.text, fontSize: 24, fontWeight: '800' },
     h2: { color: C.text, fontSize: 18, fontWeight: '800', marginTop: 16, marginHorizontal: 16, marginBottom: 8 },
     h3: { color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 8 },

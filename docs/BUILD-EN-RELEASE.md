@@ -17,6 +17,14 @@ Sluit daarna PowerShell en open hem opnieuw, controleer `node -v`, en doe een sc
 installatie (hieronder). De EAS-buildservers gebruiken Node 22.20.0 (`"node"` in `eas.json`);
 `.nvmrc` en `engines` in `package.json` leggen hetzelfde vast.
 
+### Tests en controles (sinds 1.3.0)
+
+```powershell
+npx tsc --noEmit   # typecontrole
+npm run lint       # 0 errors (warnings mogen)
+npm test           # Jest: datums, CSV, meldingen
+```
+
 ## 1. Cache wissen / schone installatie
 
 PowerShell:

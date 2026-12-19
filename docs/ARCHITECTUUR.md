@@ -23,44 +23,62 @@ Identifiers (nooit wijzigen, anders is het een andere app in de stores):
 ## Bestanden
 
 ```
-app/
-  _layout.tsx        Router-root (Stack zonder header)
-  index.tsx          Het hele hoofdscherm: lijst, filters, modals (bewerken, instellingen, info), Pro/paywall, CSV
-  components.tsx     DatePickerField, TimePickerButton (+ iOS bottom sheet), Pill, PersonRow
-  notifications.ts   Toestemming, Android-kanalen, inplannen dagmelding + weekoverzicht
-  storage.ts         MMKV/AsyncStorage wrapper (getJSON/setJSON)
-  constants.ts       Opslagsleutels, FREE_LIMIT (20), ENTITLEMENT_ID ('pro'), RevenueCat API-keys
+app/                 Alleen routes (expo-router)
+  _layout.tsx        Router-root: GestureHandlerRootView + Stack zonder header
+  index.tsx          Hoofdscherm: gegevens laden/opslaan, lijst, +-knop, Pro/paywall, CSV,
+                     en het tonen van Instellingen / eerste start / bewerkscherm
+src/                 Alle overige code (sinds 1.3.0, screening #8)
+  ui.tsx             Lijstrij met vegen (PersonRow), Avatar, ProCard, Switch, Section/Row
+  SettingsPage.tsx   Instellingen als één pagina (overlay, géén Modal)
+  Onboarding.tsx     Eerste start: welkom → uitleg meldingen → toestemming (overlay)
+  PersonSheet.tsx    Toevoegen/bewerken als bottom sheet (RN Modal)
+  components.tsx     DatePickerField, TimePickerButton (+ iOS bottom sheet), Pill
+  notifications.ts   Toestemming, Android-kanalen, inplannen dag-, jaar- en weekmeldingen
+  storage.ts         AsyncStorage wrapper (getJSON/setJSON)
+  constants.ts       Opslagsleutels, FREE_LIMIT (20), PRO_CARD_FROM (15), ENTITLEMENT_ID, RevenueCat-keys
   i18n.ts            Teksten in nl, en, de, es, pt, fr, it  (functie t(L, key, params))
+  i18n-v130.ts       Teksten die in 1.3.0 zijn toegevoegd (worden in i18n.ts samengevoegd)
   theme.ts           Kleuren licht/donker + StyleSheet
   types.ts           Person, Settings, Locale, …
-  utils.ts           Datumrekenen, CSV import/export, uuid
+  utils.ts           Datumrekenen, CSV import/export, initialen, uuid
+  __tests__/         Jest-tests (npm test): datums, CSV, inplannen van meldingen
 docs/                Deze documentatie
 cleaninstall.bat     Windows-script: alles wissen en schoon installeren
 privacy-policy.html  Privacyverklaring (gelinkt vanuit de stores)
 ```
 
-> Let op: expo-router behandelt elk bestand in `app/` als mogelijke route. De hulpbestanden
-> (`utils.ts`, `i18n.ts`, …) zouden netter in `src/` staan. Zie de screening.
+> Instellingen en de eerste start zijn bewust gewone `View`s over het scherm heen en geen
+> `<Modal>`: zo kunnen de RevenueCat-paywall, het deelmenu (export) en de bestandskiezer
+> (import) altijd openen. Alleen het bewerkscherm en de datum/tijdkiezer zijn Modals.
 
 ## Datamodel
 
 ```ts
-Person = { id, name, type: 'birthday'|'anniversary'|'other', dateISO: 'YYYY-MM-DD', label?, sameDayReminder? }
+Person = { id, name, type: 'birthday'|'anniversary'|'other', dateISO: 'YYYY-MM-DD', label?, sameDayReminder?, yearUnknown? }
+Settings = { …, onboardingDone?, lastBackupISO? }   // nieuw in 1.3.0
 ```
 
 - Opslagsleutels: `people.v5`, `settings.v5`, `pro_cache.v1` (laatst bekende Pro-status).
 - Datums worden als tekst `YYYY-MM-DD` bewaard en voor rekenwerk omgezet naar een lokale
   `Date` om 12:00 uur (voorkomt tijdzone/zomertijd "dag te vroeg"-fouten).
-- Backups: CSV-export/import (`id,name,type,dateISO,label,sameDayReminder`).
+- `yearUnknown`: dag en maand bekend, jaar niet; `dateISO` bevat dan jaar 2000 (schrikkeljaar) en er
+  wordt geen leeftijd getoond.
+- Backups: CSV-export/import (`id,name,type,dateISO,label,sameDayReminder,yearUnknown`). Bestanden
+  van vóór 1.3.0 (zonder de laatste kolom) worden ook ingelezen.
 
 ## Meldingen
 
 - `rescheduleAllNotifications()` wist alles en plant opnieuw in, 1,5 s nadat personen of
-  instellingen veranderen (via een "signature"-string).
-- Dagmelding: één melding per dag waarop iets te vieren is, voor de komende 30 dagen (iOS) /
-  60 dagen (Android). iOS staat maximaal 64 ingeplande meldingen toe.
-- Weekoverzicht: 8 (iOS) / 12 (Android) weken vooruit.
-- Gevolg: wie de app langer dan ~30 dagen niet opent, krijgt op iOS geen meldingen meer. Zie screening.
+  instellingen veranderen (via een "signature"-string). Het vraagt zelf geen toestemming meer;
+  dat gebeurt bij de eerste start (na uitleg) of, voor bestaande gebruikers, bij het opstarten.
+- Dagmelding (met leeftijd): één melding per dag waarop iets te vieren is, voor de komende
+  30 dagen (iOS) / 60 dagen (Android).
+- Daarna (sinds 1.3.0): een **jaarlijks herhalende** melding per dag (`YEARLY`-trigger, zonder
+  leeftijd). Opent iemand de app maandenlang niet, dan komen de meldingen dus toch.
+- Weekoverzicht: 4 (iOS) / 12 (Android) weken vooruit.
+- iOS bewaart maximaal 64 meldingen: weekoverzichten + dagmeldingen + zoveel mogelijk
+  jaarlijkse (dichtstbijzijnde eerst). Getest in `src/__tests__/notifications.test.ts`.
+- 29 februari valt in niet-schrikkeljaren op 1 maart (screening #15).
 
 ## Pro / betalingen
 

@@ -145,13 +145,15 @@ export function firstFutureFireFor(iso: string, hour: number, minute: number, no
 }
 
 // ============== CSV ==============
-export const CSV_HEADER = 'id,name,type,dateISO,label,sameDayReminder';
+export const CSV_HEADER = 'id,name,type,dateISO,label,sameDayReminder,yearUnknown';
+// Header written by versions before 1.3.0; still accepted on import.
+const CSV_HEADER_OLD = 'id,name,type,dateISO,label,sameDayReminder';
 
 const csvEsc = (s?: string) =>
   `"${(s ?? '').toString().replace(/"/g, '""')}"`;
 
 export function toCSVRow(p: Person) {
-  return [p.id, csvEsc(p.name), p.type, p.dateISO, csvEsc(p.label), (p.sameDayReminder ?? true) ? 'true' : 'false'].join(',');
+  return [p.id, csvEsc(p.name), p.type, p.dateISO, csvEsc(p.label), (p.sameDayReminder ?? true) ? 'true' : 'false', p.yearUnknown ? 'true' : 'false'].join(',');
 }
 
 // True for a real calendar date in YYYY-MM-DD form (rejects e.g. 2024-02-31 or 31-12-2024).
@@ -164,7 +166,8 @@ export function isValidISODate(iso?: string): boolean {
 
 export function parseCSV(text: string): Person[] {
   const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-  if (!lines.length || lines[0].replace(/^\uFEFF/, '').trim() !== CSV_HEADER) throw new Error('BAD_HEADER');
+  const header = lines.length ? lines[0].replace(/^\uFEFF/, '').trim() : '';
+  if (header !== CSV_HEADER && header !== CSV_HEADER_OLD) throw new Error('BAD_HEADER');
   const out: Person[] = [];
   for (let i = 1; i < lines.length; i++) {
     const cols: string[] = [];
@@ -183,7 +186,7 @@ export function parseCSV(text: string): Person[] {
       }
     }
     cols.push(cur);
-    const [id, name, type, dateISO, label, sameDayReminder] = cols;
+    const [id, name, type, dateISO, label, sameDayReminder, yearUnknown] = cols;
     if (!name?.trim() || !isValidISODate(dateISO)) continue; // skip unusable rows
     const reminder = (sameDayReminder ?? '').trim().toLowerCase();
     out.push({
@@ -194,6 +197,7 @@ export function parseCSV(text: string): Person[] {
       label,
       // Empty/missing → on (same default as a new person); only an explicit false/0 turns it off.
       sameDayReminder: !(reminder === 'false' || reminder === '0'),
+      ...((yearUnknown ?? '').trim().toLowerCase() === 'true' ? { yearUnknown: true } : {}),
     });
   }
   return out;
@@ -205,4 +209,35 @@ export function toISODateLocal(d: Date) {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+// ============== 1.3.0: list helpers ==============
+export const UNKNOWN_YEAR = 2000; // leap year, so 29 February stays possible
+
+// Whole days from today until the next occurrence (0 = today).
+export function daysUntil(iso: string, now = new Date()) {
+  const next = startOfDay(nextOccurrence(iso, now)).getTime();
+  return Math.round((next - startOfDay(now).getTime()) / 86400000);
+}
+
+export function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  // "Anna de Vries" → AV (first and last word)
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+// Soft pastel colours with dark text (contrast > 7:1 against #0f172a).
+const AVATAR_COLORS = ['#86efac', '#93c5fd', '#fcd34d', '#c4b5fd', '#fca5a5', '#5eead4', '#fdba74', '#f9a8d4'];
+export function avatarColor(key: string) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
+}
+
+// "18 dec." / "Dec 18" – short day + month for the list.
+export function formatDMShort(iso: string, L: Locale) {
+  const { m, d } = parseYmd(iso);
+  const fake = new Date(Date.UTC(2000, (m ?? 1) - 1, d ?? 1));
+  return new Intl.DateTimeFormat(tag(L), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(fake);
 }

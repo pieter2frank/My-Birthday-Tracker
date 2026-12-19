@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.3.1 (build 1301) – december 2026
+
+Eerste store-versie van de nieuwe opzet. Build 1300 (als 1.3.0) is alleen intern getest; het
+buildnummer moest omhoog voor een nieuwe upload naar Play.
+
+Nieuwe opzet volgens [ANALYSE-UI-2026-12.md](./ANALYSE-UI-2026-12.md) en de goedgekeurde schetsen.
+
+**Hoofdscherm**
+- Balk onderaan weg. Groene **+-knop** rechtsonder (boven de iPhone-streep), **tandwiel** rechtsboven.
+- Lijst: gekleurde initialen, "Vandaag / Morgen / Over 3 dagen" plus datum, kopjes *Vandaag* en
+  *Deze week* alleen als er iets is, teller "Iedereen (18)".
+- **Vegen naar links** toont *Bewerk* / *Wis*; tikken op een rij opent bewerken. Schermlezers
+  krijgen dezelfde acties.
+- Op- en neer scrollen wordt niet meer opgevat als vegen: vegen start pas na een duidelijke
+  horizontale beweging (28 px in plaats van 10).
+- **Pro-kaart** in de lijst vanaf 15 personen, in plaats van de vaste limiettekst.
+
+**Toevoegen / bewerken**
+- Bottom sheet met *Annuleren – titel – Opslaan*; Opslaan pas actief als er een naam staat.
+- Nieuw: **Jaar onbekend** (dan geen leeftijd). Verwijderen kan ook vanuit het bewerkscherm.
+
+**Instellingen**
+- Eén pagina met *Meldingen · Weergave · Back-up · Pro · Over*. Het Info-venster is daarin
+  opgegaan. Export/import staan onder *Back-up* met "Laatste back-up: …". Sorteren is verhuisd
+  van het hoofdscherm naar *Weergave*.
+
+**Eerste start**
+- Welkom (taal bevestigen) → uitleg over meldingen → pas dán de toestemmingsvraag.
+  Bestaande gebruikers zien dit niet.
+
+**Meldingen**
+- Na de eerste 30 (iOS) / 60 (Android) dagen komen er jaarlijks herhalende meldingen, zodat
+  meldingen niet meer stoppen als de app een maand niet geopend is. Max. 64 op iOS bewaakt.
+
+**Overig**
+- Code: hulpbestanden van `app/` naar `src/`, nieuwe schermen in eigen bestanden.
+- Tests (Jest): datums, CSV (incl. oude bestanden), inplannen van meldingen.
+- CSV heeft een extra kolom `yearUnknown`; oude bestanden blijven importeerbaar.
+- "Huwelijk" heet in het Nederlands nu "Jubileum". Trilfeedback bij opslaan en verwijderen.
+
 ## 1.2.18 (build 1218) – december 2026
 
 Technische release, geen zichtbare wijzigingen bedoeld. Voorbereiding op de Apple-eis van april
